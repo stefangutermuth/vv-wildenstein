@@ -187,6 +187,10 @@ function mb(bytes: number): string {
   /* === Rund ums Amtsblatt =================================== */
   .vv-ab__info {
     display: grid;
+    /* Eine Spalte, die nie breiter wird als der Kasten: Ohne minmax(0, 1fr)
+       richtete sich die Spalte am längsten Wort aus („Redaktionsschlusskalender")
+       und die PDF-Knöpfe ragten rechts gut 30 px aus dem Kasten. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--vv-space-5);
     padding: var(--vv-space-5);
     background: var(--vv-bg-alt);
@@ -231,7 +235,7 @@ function mb(bytes: number): string {
   }
   /* Lange Dokumenttitel wie „Terminplan für die Amtsblätter
      (Redaktionsschlusskalender)" müssen umbrechen dürfen. */
-  .vv-ab__doc-name { flex: 1; min-width: 0; overflow-wrap: break-word; }
+  .vv-ab__doc-name { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
   .vv-ab__doc :global(svg) { flex: none; color: var(--vv-sky-500); }
 
   .vv-ab__fakten { margin: 0; display: grid; gap: var(--vv-space-3); }

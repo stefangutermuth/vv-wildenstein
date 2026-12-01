@@ -143,7 +143,11 @@ export function baueSprungmarken(html: string): { html: string; marken: Sprungma
   return { html: out, marken };
 }
 
-const PLACEHOLDER_PATTERNS = [/platzhalter/i, /placeholder/i, /beitrag_platzhalter/i];
+/* „Button_news" ist die grüne Standardgrafik (Dokument-Symbol), die das alte
+   Theme für Einträge ohne eigenes Bild einsetzte. Als Kachelbild sah sie auf
+   den Tourismus-Seiten aus wie ein Fehler; die neue Seite hat dafür ihren
+   eigenen Platzhalter. */
+const PLACEHOLDER_PATTERNS = [/platzhalter/i, /placeholder/i, /beitrag_platzhalter/i, /\/Button_news[-\d x]*\./i];
 function isPlaceholderUrl(url: string): boolean {
   return PLACEHOLDER_PATTERNS.some((p) => p.test(url));
 }
@@ -398,8 +402,10 @@ function entferneLeereSpalten(html: string): string {
       const ohneText = innen.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, '') === '';
       const ohneInhalt = !/<(img|iframe|video|audio|svg|input|table|hr|a)\b/i.test(innen);
       const ohneBild = !/background-image\s*:/i.test(innen);
+      // Hier stand ein Kachelgitter (stripUsGrids) — die Spalte trägt Inhalt.
+      const ohneKacheln = !/<!--vv-kacheln:\d+-->/.test(innen);
 
-      if (ohneText && ohneInhalt && ohneBild) {
+      if (ohneText && ohneInhalt && ohneBild && ohneKacheln) {
         out = out.slice(0, start) + out.slice(ende);
         // von bleibt stehen: an derselben Stelle weitersuchen
       } else {
@@ -726,6 +732,8 @@ export interface WPPageItem {
   hadHubGrid: boolean;
   /** Kacheln, die im entfernten Grid standen (Titel + Ziel) — Fallback-Quelle */
   gridTiles?: HubTile[];
+  /** Dieselben Kacheln je Gitter, in Textreihenfolge (Marke KACHEL_MARKE(n) im Inhalt) */
+  gridGruppen?: HubTile[][];
   /** Kontaktdaten (Ämter/Profile/Vereine/Tourismus) — bei diesen CPTs steht der
    *  eigentliche Inhalt in Custom-Feldern, nicht im post_content. */
   kontakt?: VvKontakt;
@@ -735,6 +743,18 @@ export interface WPPageItem {
   image?: string;
   /** Beitragsbild ist ein breites Banner (Logo) — nicht beschneiden */
   imageBreit?: boolean;
+  /** Was in der rechten Spalte der alten Seite stand (Suche, Kontaktblock).
+   *  Ist aus contentHtml herausgenommen; die Seite stellt es selbst dar. */
+  alteSeitenleiste?: AlteSeitenleiste;
+}
+
+export interface AlteSeitenleiste {
+  /** Das alte WordPress-Suchfeld stand dort */
+  suche: boolean;
+  /** Kontakt-/Öffnungszeiten-Text der Spalte (HTML), falls vorhanden */
+  kontaktHtml?: string;
+  /** E-Mail-Adressen daraus — damit lässt sich das zuständige Amt finden */
+  emails: string[];
 }
 
 /**
@@ -787,7 +807,7 @@ function extractGridTiles(gridHtml: string): HubTile[] {
     tiles.push({
       title,
       href: brauchbar ? href : '',
-      image: img ? img[1] : undefined,
+      image: img && !isPlaceholderUrl(img[1]) ? img[1] : undefined,
       sourceId,
     });
   }
@@ -812,30 +832,149 @@ function kachelZieleUmschreiben(tiles: HubTile[], postSlugs: Set<string>): HubTi
   });
 }
 
-function stripUsGrids(html: string): { html: string; had: boolean; tiles: HubTile[] } {
+/** Ende des balancierten <div>-Blocks, der bei `start` beginnt (-1 = unbalanciert). */
+function divEnde(html: string, start: number): number {
+  const tag = /<\/?div\b[^>]*>/gi;
+  tag.lastIndex = start;
+  let depth = 0;
+  let m: RegExpExecArray | null;
+  while ((m = tag.exec(html)) !== null) {
+    depth += m[0][1] === '/' ? -1 : 1;
+    if (depth === 0) return m.index + m[0].length;
+  }
+  return -1;
+}
+
+/**
+ * Die rechte Spalte der alten Seiten herauslösen.
+ *
+ * Auf den Tourismus-Übersichten stand im alten Theme rechts eine mitlaufende
+ * Spalte mit dem WordPress-Suchfeld und einem Textblock „Kontaktdaten" samt
+ * Öffnungszeiten. Ohne das Theme-CSS landete beides als ungestaltetes
+ * Formular und langer Textblock UNTER den Kacheln. Hier wird es aus dem
+ * Fließtext genommen und als Angabe zurückgegeben; die Seite zeigt dafür eine
+ * eigene Suche über den Kacheln und eine Kontaktkarte rechts.
+ *
+ * Eine Spalte wird nur entfernt, wenn sie ausschließlich aus Suchfeld,
+ * Kontaktdaten und Öffnungszeiten besteht. Steht dort anderes, bleibt sie.
+ * Das Suchfeld selbst wird überall entfernt: Es suchte auf der alten Seite
+ * und führte aus der neuen heraus.
+ */
+function trenneAlteSeitenleiste(html: string): { html: string; leiste?: AlteSeitenleiste } {
+  let out = html;
+  let suche = false;
+  for (let guard = 0; guard < 10; guard++) {
+    const m = /<div\b[^>]*class="[^"]*\bwidget_search\b[^"]*"[^>]*>/i.exec(out);
+    if (!m) break;
+    const ende = divEnde(out, m.index);
+    if (ende === -1) break;
+    out = out.slice(0, m.index) + out.slice(ende);
+    suche = true;
+  }
+
+  let kontaktHtml: string | undefined;
+  const spalte = /<div\b[^>]*class="[^"]*\bvc_col-sm-(?:3|4)\b[^"]*"[^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = spalte.exec(out)) !== null) {
+    const ende = divEnde(out, m.index);
+    if (ende === -1) break;
+    const block = out.slice(m.index, ende);
+    const text = stripHtml(block).replace(/\s+/g, ' ').trim();
+    const istKontakt = /kontaktdaten|öffnungszeiten|sprechzeiten/i.test(text);
+    // Nur Kontakt + Zeiten (oder gar nichts mehr) — sonst nicht anfassen.
+    const rest = text
+      .replace(/kontaktdaten|öffnungszeiten:?|sprechzeiten:?/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const nurKontakt = istKontakt && !/<(img|table|iframe|form)\b/i.test(block) && rest.length < 700;
+    if (!nurKontakt && text.length > 0) continue;
+    // Den ganzen Block behalten, nicht nur die Textspalten: Auf der Kita-Seite
+    // stand der zweite Kontakt (Kita Wunderland) in Feldern außerhalb davon.
+    if (istKontakt) kontaktHtml = (kontaktHtml ?? '') + block;
+    out = out.slice(0, m.index) + out.slice(ende);
+    spalte.lastIndex = m.index;
+  }
+
+  if (!suche && !kontaktHtml) return { html: out };
+  const emails = [
+    ...new Set(
+      [...(kontaktHtml ?? '').matchAll(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g)].map((e) => e[0].toLowerCase()),
+    ),
+  ];
+  return { html: out, leiste: { suche, kontaktHtml, emails } };
+}
+
+/**
+ * Impreza-Reiter (w-tabs) in Aufklapp-Abschnitte umwandeln.
+ *
+ * Ohne das Theme-Skript funktionierten die Reiter nicht: Auf
+ * /tourismus_uebersicht/aktivitaeten stand die Reiterleiste als Wortsalat
+ * „BorstendorfGrünhainichenWaldkirchen" über dem Text, und alle drei
+ * Abschnitte liefen ohne Trennung untereinander. Jetzt wird jeder Abschnitt
+ * ein <details> mit seinem Titel; der erste ist offen.
+ */
+function wandleImprezaReiter(html: string): string {
+  let out = html;
+  for (let guard = 0; guard < 20; guard++) {
+    const start = /<div\b[^>]*class="[^"]*\bw-tabs\b[^"]*"[^>]*>/i.exec(out);
+    if (!start) break;
+    const ende = divEnde(out, start.index);
+    if (ende === -1) break;
+    const block = out.slice(start.index, ende);
+    const abschnitte: string[] = [];
+    const sektion = /<div\b[^>]*class="[^"]*\bw-tabs-section\b(?![-\w])[^"]*"[^>]*>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = sektion.exec(block)) !== null) {
+      const e = divEnde(block, m.index);
+      if (e === -1) break;
+      const teil = block.slice(m.index, e);
+      const titel = stripHtml(teil.match(/class="[^"]*\bw-tabs-section-title\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? '').trim();
+      const innenStart = /<div\b[^>]*class="[^"]*\bw-tabs-section-content-h\b[^"]*"[^>]*>/i.exec(teil);
+      let inhalt = '';
+      if (innenStart) {
+        const ie = divEnde(teil, innenStart.index);
+        if (ie !== -1) inhalt = teil.slice(innenStart.index + innenStart[0].length, ie - '</div>'.length);
+      }
+      if (titel || inhalt.trim()) {
+        abschnitte.push(
+          `<details class="vv-aufklapp"${abschnitte.length === 0 ? ' open' : ''}><summary>${titel || 'Mehr'}</summary><div class="vv-aufklapp__inhalt">${inhalt}</div></details>`,
+        );
+      }
+      sektion.lastIndex = e;
+    }
+    out = out.slice(0, start.index) + abschnitte.join('') + out.slice(ende);
+  }
+  return out;
+}
+
+/** Platzhalter für die Stelle, an der Gitter Nr. n im Text stand. */
+export const KACHEL_MARKE = (n: number) => `<!--vv-kacheln:${n}-->`;
+export const KACHEL_MARKE_RE = /<!--vv-kacheln:(\d+)-->/g;
+
+function stripUsGrids(html: string): {
+  html: string;
+  had: boolean;
+  tiles: HubTile[];
+  /** Kacheln je Gitter in Textreihenfolge (für die Darstellung an Ort und Stelle) */
+  gruppen: HubTile[][];
+} {
   let out = html;
   let had = false;
   const tiles: HubTile[] = [];
+  const gruppen: HubTile[][] = [];
   for (let guard = 0; guard < 50; guard++) {
     const start = /<div\b[^>]*\bus_grid\b[^>]*>/i.exec(out);
     if (!start) break;
     had = true;
-    // Ab dem us_grid-Start die <div>-Tiefe zählen, bis der Block balanciert ist.
-    const tag = /<\/?div\b[^>]*>/gi;
-    tag.lastIndex = start.index;
-    let depth = 0;
-    let end = -1;
-    let m: RegExpExecArray | null;
-    while ((m = tag.exec(out)) !== null) {
-      depth += m[0][1] === '/' ? -1 : 1;
-      if (depth === 0) {
-        end = m.index + m[0].length;
-        break;
-      }
-    }
+    const end = divEnde(out, start.index);
     if (end === -1) break; // unbalanciert → abbrechen, Rest unangetastet lassen
-    tiles.push(...extractGridTiles(out.slice(start.index, end)));
-    out = out.slice(0, start.index) + out.slice(end);
+    const gitter = extractGridTiles(out.slice(start.index, end));
+    tiles.push(...gitter);
+    /* Die Stelle merken: Seiten mit mehreren Gittern unter eigenen
+       Überschriften (Kita-Seite: Grünhainichen / Börnichen; Freizeit:
+       Vereine / Sportmöglichkeiten) zeigen jede Gruppe dort, wo sie stand. */
+    out = out.slice(0, start.index) + KACHEL_MARKE(gruppen.length) + out.slice(end);
+    gruppen.push(gitter);
   }
   // Über mehrere Grids einer Seite hinweg deduplizieren
   const seen = new Set<string>();
@@ -845,7 +984,7 @@ function stripUsGrids(html: string): { html: string; had: boolean; tiles: HubTil
     seen.add(k);
     return true;
   });
-  return { html: out, had, tiles: uniq };
+  return { html: out, had, tiles: uniq, gruppen };
 }
 
 interface WPPageRaw {
@@ -902,6 +1041,7 @@ export async function fetchWordPressPages(): Promise<WPPageItem[]> {
       const parents = chain(p);
       const path = '/' + parents.map((x) => x.slug).join('/');
       const stripped = stripUsGrids(p.content.rendered);
+      const getrennt = trenneAlteSeitenleiste(wandleImprezaReiter(stripped.html));
       return {
         id: p.id,
         slug: p.slug,
@@ -909,8 +1049,10 @@ export async function fetchWordPressPages(): Promise<WPPageItem[]> {
         parentId: p.parent,
         hadHubGrid: stripped.had,
         gridTiles: kachelZieleUmschreiben(stripped.tiles, postSlugs),
+        gridGruppen: stripped.gruppen.map((g) => kachelZieleUmschreiben(g, postSlugs)),
         title: ergaenzeOrtsname(decodeEntities(stripHtml(p.title.rendered).trim())),
-        contentHtml: rewriteContentUrls(stripped.html, postSlugs, downloadKarte),
+        contentHtml: rewriteContentUrls(getrennt.html, postSlugs, downloadKarte),
+        alteSeitenleiste: getrennt.leiste,
         breadcrumb: parents.slice(0, -1).map((x) => ({
           title: ergaenzeOrtsname(decodeEntities(stripHtml(x.title.rendered).trim())),
           path: '/' + chain(x).map((y) => y.slug).join('/'),
@@ -979,6 +1121,7 @@ async function ladeCptPages(): Promise<WPPageItem[]> {
       >;
       for (const p of raw) {
         const stripped = stripUsGrids(p.content?.rendered ?? '');
+        stripped.html = wandleImprezaReiter(stripped.html);
         const kontakt = bereinigeKontakt(p.vv_kontakt);
         out.push({
           id: p.id,
@@ -987,6 +1130,7 @@ async function ladeCptPages(): Promise<WPPageItem[]> {
           parentId: 0,
           hadHubGrid: stripped.had,
           gridTiles: kachelZieleUmschreiben(stripped.tiles, postSlugs),
+          gridGruppen: stripped.gruppen.map((g) => kachelZieleUmschreiben(g, postSlugs)),
           title: ergaenzeOrtsname(decodeEntities(stripHtml(p.title.rendered).trim())),
           contentHtml: rewriteContentUrls(stripped.html, postSlugs, downloadKarte),
           breadcrumb: [src.crumb],

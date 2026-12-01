@@ -19,6 +19,7 @@ import VvKontaktkarte from '../components/global/VvKontaktkarte.astro';
 import VvSprungmenu from '../components/global/VvSprungmenu.astro';
 import VvZeitenkarte from '../components/global/VvZeitenkarte.astro';
 import VvFoerderListe from '../components/global/VvFoerderListe.astro';
+import VvKachelSuche from '../components/global/VvKachelSuche.astro';
 import {
   fetchWordPressPages,
   fetchWordPressCptPages,
@@ -197,10 +198,105 @@ export async function getStaticPaths() {
       (t: HubTile) => !leerePfade.has(t.href.replace(/\/$/, '')),
     );
   }
+
+  /* Alte rechte Spalte (Suchfeld, Kontaktdaten) durch Eigenes ersetzen.
+     Kontakt: das Amt, dessen E-Mail im alten Kontaktblock stand. Passen
+     mehrere (Frau Schubert betreut Tourismus UND Prävention), gewinnt das
+     Amt, dessen Kürzel zum Seitenpfad passt. */
+  /* Seiten mit mehreren Kachelgruppen unter eigenen Überschriften: jede
+     Gruppe an ihrer Stelle im Text statt aller Kacheln oben. Auf der
+     Kita-Seite standen sonst alle fünf Einrichtungen über dem Text und die
+     Überschriften „Gemeinde Grünhainichen" / „Gemeinde Börnichen" leer
+     darunter; auf /leben-freizeit/freizeit genauso mit „Vereine" und
+     „Sportmöglichkeiten". */
+  const gebautePfade = new Set(routes.map((r) => r.props.page.path));
+  const zielGebaut = (href: string) => {
+    const h = href.replace(/\/$/, '');
+    if (/^(https?:)?\/\//i.test(h)) return true;
+    const erstes = h.split('/')[1] ?? '';
+    // Eigene Routen (Neuigkeiten, Termine, Amtsblatt …) liegen nicht in routes.
+    return gebautePfade.has(h) || RESERVED.has(erstes) || ['amter', 'tourismus', 'profile', 'verein', 'projekte'].includes(erstes);
+  };
+  for (const r of routes) {
+    // Die Versammlungsseite hat ihre eigene Gliederung (Gremienliste).
+    if (r.props.page.path === '/verband/verbandsversammlung') continue;
+    const gruppen = r.props.page.gridGruppen ?? [];
+    const aufgeloest = gruppen.map((g: HubTile[]) =>
+      g
+        .map((t) => {
+          if (t.href) return reichereAn(t);
+          const ziel = t.sourceId ? byId.get(t.sourceId) : undefined;
+          return ziel ? reichereAn({ ...t, href: ziel.path, image: t.image ?? ziel.image }) : null;
+        })
+        .filter(
+          (t): t is HubTile =>
+            t !== null && !leerePfade.has(t.href.replace(/\/$/, '')) && zielGebaut(t.href),
+        ),
+    );
+    if (aufgeloest.filter((g: HubTile[]) => g.length > 0).length >= 2) r.props.inlineGruppen = aufgeloest;
+  }
+
+  const kachelnNachPfad = new Map(routes.map((r) => [r.props.page.path, r.props.hubTiles.length]));
+  const pfadWoerter = (p: string) => p.toLowerCase().split(/[^a-zäöüß]+/).filter((w) => w.length >= 5);
+  for (const r of routes) {
+    const leiste = r.props.page.alteSeitenleiste;
+    if (!leiste) continue;
+    /* Nur bei genau einer Adresse: Stehen zwei Kontakte im Block (Kita-Seite:
+       Verwaltung UND Kita Wunderland), bliebe der zweite sonst auf der Strecke.
+       Dann zeigt die Seitenleiste den vollständigen Originalblock. */
+    if (leiste.emails.length === 1) {
+      const passende = hub.amter.filter((a) =>
+        [a.kontakt?.email, a.kontakt?.email2].some((e) => e && leiste.emails.includes(e.toLowerCase())),
+      );
+      const woerter = pfadWoerter(r.props.page.path);
+      const bestes =
+        passende.find((a) => pfadWoerter(a.href).some((w) => woerter.some((x) => x.startsWith(w.slice(0, 6))))) ??
+        passende[0];
+      if (bestes?.kontakt) r.props.seitenAmt = bestes;
+    }
+    /* Bereichs-Reiter: die Seite selbst und ihre Geschwister unter derselben
+       Elternseite (auf der Elternseite: deren Kinder). */
+    if (r.props.hubTiles.length > 0) {
+      const seite = r.props.page;
+      const elternId = childrenByParent.has(seite.id) ? seite.id : seite.parentId;
+      const eltern = byId.get(elternId);
+      /* Nur Geschwister, die selbst Übersichten sind — ein einzelner Beitrag
+         wie „EURORANDO 2026 · Rückblick" ist kein Bereich. */
+      const kinder = (childrenByParent.get(elternId) ?? []).filter(
+        (k) => !leerePfade.has(k.path) && (kachelnNachPfad.get(k.path) ?? 0) > 0,
+      );
+      if (eltern && kinder.length > 1) {
+        r.props.bereiche = [
+          { title: 'Alle', href: eltern.path, aktiv: eltern.path === seite.path },
+          ...kinder
+            .slice()
+            .sort((x, y) => x.title.localeCompare(y.title, 'de'))
+            .map((k) => ({ title: k.title, href: k.path, aktiv: k.path === seite.path })),
+        ];
+      }
+    }
+  }
   return routes;
 }
 
-const { page, hubTiles, hubIcon: tileIcon } = Astro.props;
+const { page, hubTiles, hubIcon: tileIcon, seitenAmt, bereiche, inlineGruppen } = Astro.props as {
+  page: WPPageItem;
+  hubTiles: HubTile[];
+  hubIcon: string;
+  seitenAmt?: HubTile;
+  bereiche?: Array<{ title: string; href: string; aktiv?: boolean }>;
+  inlineGruppen?: HubTile[][];
+};
+const alteLeiste = page.alteSeitenleiste;
+/* Rechte Kontaktspalte statt des Textblocks unter den Kacheln */
+const zeigeKontaktLeiste = Boolean(seitenAmt?.kontakt || alteLeiste?.kontaktHtml);
+/* Suche über den Kacheln, wo die alte Seite ein Suchfeld hatte */
+const zeigeKachelSuche =
+  Boolean(alteLeiste) && hubTiles.length > 0 && Boolean(alteLeiste?.suche || (bereiche && bereiche.length > 1));
+const ORTE_REIHE = ['Grünhainichen', 'Borstendorf', 'Waldkirchen', 'Börnichen'];
+const kachelOrte = ORTE_REIHE.filter((o) =>
+  hubTiles.some((t) => `${t.kontakt?.plz_ort ?? ''} ${t.kontakt?.strasse_hausnummer ?? ''} ${t.title}`.includes(o)),
+);
 
 // Manche alten Seiten waren reine Impreza-Portalgitter oder Redirect-Stubs —
 // nach dem Aufräumen bleibt kein Inhalt. Statt einer leeren Seite ein
@@ -224,6 +320,15 @@ if (
 }
 
 const contentText = inhaltHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
+/* Text und Kachelgruppen im Wechsel (siehe inlineGruppen in getStaticPaths):
+   ungerade Einträge sind Gruppennummern. */
+/* Vor dem Zerteilen die reinen Rahmen-Tags des alten Baukastens (div,
+   section) entfernen — sonst blieben sie über die Schnittstellen hinweg offen,
+   die Kachelgitter rutschten in den Textblock und erbten dessen Linkstil. */
+const inlineTeile = inlineGruppen
+  ? inhaltHtml.replace(/<\/?(?:div|section)\b[^>]*>/gi, '').split(/<!--vv-kacheln:(\d+)-->/)
+  : null;
 
 // Themen-Menü für lange Seiten: Überschriften bekommen Sprungmarken, die
 // Liste steht über dem Text. Lohnt sich erst ab einer gewissen Länge —
@@ -391,8 +496,22 @@ const parentTitle = page.breadcrumb.length ? page.breadcrumb[page.breadcrumb.len
             decoding="async"
           />
       )}
-      <div class:list={['vv-layout', { 'has-seitenleiste': zeigeSprungmenu || zeigeRathaus }]}>
-        {zeigeRathaus ? (
+      <div class:list={['vv-layout', { 'has-seitenleiste': zeigeSprungmenu || zeigeRathaus || zeigeKontaktLeiste }]}>
+        {zeigeKontaktLeiste && !zeigeRathaus && !zeigeSprungmenu ? (
+          <aside class="vv-seitenleiste vv-seitenleiste--nachher">
+            {seitenAmt?.kontakt ? (
+              <>
+                <VvKontaktkarte kontakt={seitenAmt.kontakt} title={`Kontakt ${seitenAmt.title}`} ohneBloecke />
+                <a class="vv-amtverweis" href={seitenAmt.href}>
+                  <span>Öffnungszeiten und alle Angaben</span>
+                  <strong>{seitenAmt.title}</strong>
+                </a>
+              </>
+            ) : (
+              <div class="vv-altkontakt vv-prose" set:html={alteLeiste?.kontaktHtml} />
+            )}
+          </aside>
+        ) : zeigeRathaus ? (
           <aside class="vv-seitenleiste">
             <VvRathauskarte html={inhaltHtml} />
           </aside>
@@ -413,14 +532,32 @@ const parentTitle = page.breadcrumb.length ? page.breadcrumb[page.breadcrumb.len
 
         <div class="vv-layout__inhalt">
           {istVersammlung && gremien.length > 0 && <VvGremienListe gremien={gremien} />}
-          {restKacheln.length > 0 && (
+          {inlineTeile && inlineGruppen && (
+            <div class="vv-inline">
+              {inlineTeile.map((teil, i) =>
+                i % 2 === 1
+                  ? <VvHubGrid tiles={inlineGruppen[Number(teil)] ?? []} icon={tileIcon} />
+                  : teil.replace(/<[^>]*>/g, '').trim()
+                    ? <div class="vv-prose" set:html={teil} />
+                    : null,
+              )}
+            </div>
+          )}
+          {!inlineTeile && restKacheln.length > 0 && (
             istVerwaltung
               ? <VvAemterListe tiles={restKacheln} />
               : istWirtschaft
                 ? <VvGewerbeListe tiles={restKacheln} />
                 : projektGruppen.length > 0
                   ? projektGruppen.map((g) => <VvHubGrid tiles={g.tiles} icon={tileIcon} titel={g.name} />)
-                  : <VvHubGrid tiles={restKacheln} icon={tileIcon} titel={istVersammlung ? 'Bekanntmachungen' : undefined} />
+                  : zeigeKachelSuche
+                    ? (
+                      <div class="vv-kachelbereich">
+                        <VvKachelSuche bereiche={bereiche} orte={kachelOrte} was={page.title} mitSuche={restKacheln.length > 3} />
+                        <VvHubGrid tiles={restKacheln} icon={tileIcon} />
+                      </div>
+                    )
+                    : <VvHubGrid tiles={restKacheln} icon={tileIcon} titel={istVersammlung ? 'Bekanntmachungen' : undefined} />
           )}
           {foerderUebersicht ? (
             <VvFoerderListe uebersicht={foerderUebersicht} vergaben={vergaben} />
@@ -429,7 +566,7 @@ const parentTitle = page.breadcrumb.length ? page.breadcrumb[page.breadcrumb.len
               <p>Für diese Seite liegen derzeit keine eigenen Inhalte vor.</p>
               <a class="vv-emptyhub__link" href={parentPath}>← Zurück zu {parentTitle}</a>
             </div>
-          ) : zeigeRathaus || textteilLeer ? null : (
+          ) : zeigeRathaus || textteilLeer || inlineTeile ? null : (
             <article class:list={['vv-prose', { 'is-bildseite': kopfBild }]} set:html={zeigeSprungmenu ? inhaltMitMarken : inhaltOhneDoppel} />
           )}
         </div>
@@ -502,12 +639,41 @@ const parentTitle = page.breadcrumb.length ? page.breadcrumb[page.breadcrumb.len
       scrollbar-width: thin;
     }
   }
-  /* Schmale Schirme: alles untereinander, Kontakt zuerst */
+  /* Schmale Schirme: alles untereinander, Kontakt zuerst — außer auf den
+     Übersichten mit Kachelsuche: Dort kommen erst die Einträge, die
+     Kontaktkarte der Verwaltung danach. */
   @media (max-width: 999px) {
+    .vv-seitenleiste--nachher { order: 2; }
     .vv-seitenleiste { display: grid; gap: var(--vv-space-4); }
     .vv-seitenleiste > :global(.vv-kontakt),
     .vv-seitenleiste > :global(.vv-sprung) { margin: 0; }
   }
+  /* Verweis von der Kontaktkarte auf die Seite des zuständigen Amts — dort
+     stehen Öffnungszeiten und alles Weitere, ohne sie hier zu wiederholen. */
+  .vv-amtverweis {
+    display: grid;
+    gap: 2px;
+    padding: var(--vv-space-3) var(--vv-space-4);
+    border: 1px solid var(--vv-border-soft);
+    border-left: 3px solid var(--vv-primary);
+    border-radius: var(--vv-radius-md);
+    background: var(--vv-white);
+    text-decoration: none;
+    color: var(--vv-text-muted);
+    font-size: var(--vv-fs-sm);
+  }
+  .vv-amtverweis strong { color: var(--vv-navy-800); font-size: var(--vv-fs-base); }
+  .vv-amtverweis strong::after { content: ' →'; }
+  .vv-amtverweis:hover { border-color: var(--vv-sky-400); box-shadow: var(--vv-shadow-sm); }
+  /* Rückfall ohne zugeordnetes Amt: der alte Kontaktblock als Karte */
+  .vv-altkontakt {
+    padding: var(--vv-space-4);
+    background: var(--vv-bg-alt);
+    border: 1px solid var(--vv-border-soft);
+    border-radius: var(--vv-radius-md);
+    font-size: var(--vv-fs-sm);
+  }
+  .vv-altkontakt :global(h4) { margin-top: 0; }
   /* Angesprungene Überschrift nicht unter dem festen Kopf verstecken */
   .vv-prose :global(h2[id]) { scroll-margin-top: 90px; }
   .vv-pagebody {

@@ -427,3 +427,39 @@
   .vv-prose .w-ibanner-image { transition: none; }
   .vv-prose .w-ibanner:hover .w-ibanner-image { transform: none; }
 }
+
+/* Aufklapp-Abschnitte aus den alten Impreza-Reitern (wandleImprezaReiter) */
+.vv-prose .vv-aufklapp {
+  margin: 0 0 var(--vv-space-3);
+  border: 1px solid var(--vv-border-soft);
+  border-radius: var(--vv-radius-md);
+  background: var(--vv-white);
+}
+.vv-prose .vv-aufklapp > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vv-space-3);
+  min-height: 52px;
+  padding: var(--vv-space-3) var(--vv-space-4);
+  font-weight: 700;
+  font-size: var(--vv-fs-lg);
+  color: var(--vv-navy-800);
+}
+.vv-prose .vv-aufklapp > summary::-webkit-details-marker { display: none; }
+.vv-prose .vv-aufklapp > summary::after {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--vv-dur-fast);
+}
+.vv-prose .vv-aufklapp[open] > summary::after { transform: rotate(-135deg); }
+.vv-prose .vv-aufklapp[open] > summary { border-bottom: 1px solid var(--vv-border-soft); }
+.vv-prose .vv-aufklapp__inhalt { padding: var(--vv-space-2) var(--vv-space-4) var(--vv-space-4); }
+.vv-prose .vv-aufklapp__inhalt > :first-child { margin-top: var(--vv-space-3); }

@@ -33,12 +33,23 @@ function ort(t: HubTile): string {
   if (!k) return '';
   return [k.strasse_hausnummer, k.plz_ort].filter(Boolean).join(', ');
 }
+
+/* Ortsteil für die Vorauswahl der Kachelsuche (VvKachelSuche). Steht in der
+   Anschrift („… Grünhainichen OT Borstendorf") oder im Titel. */
+const ORTE = ['Borstendorf', 'Waldkirchen', 'Börnichen', 'Grünhainichen'];
+function ortsteil(t: HubTile): string {
+  const quelle = `${ort(t)} ${t.title}`;
+  return ORTE.find((o) => quelle.includes(o)) ?? '';
+}
 ---
 {tiles.length > 0 && titel && <h2 class="vv-hubgrid__titel">{titel}</h2>}
 {tiles.length > 0 && (
   <ul class:list={['vv-hubgrid', { 'is-schlicht': !hatBilder }]} role="list">
     {tiles.map((t) => (
-      <li>
+      <li
+        data-suche={[t.title, ort(t), ...(t.katNamen ?? [])].join(' ').toLowerCase()}
+        data-ort={ortsteil(t)}
+      >
         <a class="vv-hubtile" href={t.href}>
           {hatBilder && (
             <div class="vv-hubtile__media">

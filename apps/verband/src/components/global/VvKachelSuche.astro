@@ -1,0 +1,182 @@
+---
+/**
+ * Suche und Vorauswahl über einem Kachelgitter (VvHubGrid).
+ *
+ * Ersetzt das WordPress-Suchfeld der alten Seiten, das auf der neuen Seite
+ * ungestaltet UNTER den Kacheln stand und auf die alte Website führte
+ * (Wunsch Verwaltung, 01.12.2026: „Suchfenster oben vor den Bildern, mit
+ * Vorauswahl").
+ *
+ *  - Bereiche: Verweise auf die Nachbarseiten derselben Rubrik (Tourismus:
+ *    Sehenswürdigkeiten, Museum, Aktivitäten …). Die aktuelle ist markiert.
+ *  - Suchfeld: filtert die Kacheln dieser Seite beim Tippen (Titel, Anschrift,
+ *    Kategorie). Ohne JavaScript bleibt das Gitter einfach vollständig.
+ *  - Ortsteile: Vorauswahl nach Ort, nur wenn mindestens zwei vorkommen.
+ */
+interface Bereich { title: string; href: string; aktiv?: boolean }
+interface Props {
+  bereiche?: Bereich[];
+  orte?: string[];
+  /** Wofür gesucht wird, z. B. „Sehenswürdigkeiten" */
+  was?: string;
+  /** Suchfeld und Ortsauswahl zeigen (bei wenigen Kacheln nur die Bereiche) */
+  mitSuche?: boolean;
+}
+const { bereiche = [], orte = [], was = 'Einträge', mitSuche = true } = Astro.props;
+const feldId = `kachelsuche-${Math.random().toString(36).slice(2, 8)}`;
+---
+<div class="vv-ksuche" data-kachelsuche>
+  {bereiche.length > 1 && (
+    <nav class="vv-ksuche__bereiche" aria-label="Bereiche">
+      {bereiche.map((b) => (
+        <a href={b.href} class:list={['vv-ksuche__bereich', { 'is-aktiv': b.aktiv }]} aria-current={b.aktiv ? 'page' : undefined}>
+          {b.title}
+        </a>
+      ))}
+    </nav>
+  )}
+
+  {mitSuche && (<div class="vv-ksuche__zeile" role="search">
+    <label class="vv-ksuche__label" for={feldId}>{was} durchsuchen</label>
+    <div class="vv-ksuche__feld">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id={feldId} type="search" placeholder="Name oder Ort eingeben" autocomplete="off" data-kachelsuche-feld />
+    </div>
+    {orte.length > 1 && (
+      <div class="vv-ksuche__orte" role="group" aria-label="Nach Ortsteil">
+        <button type="button" class="vv-ksuche__ort is-aktiv" data-ort="" aria-pressed="true">Alle Orte</button>
+        {orte.map((o) => (
+          <button type="button" class="vv-ksuche__ort" data-ort={o} aria-pressed="false">{o}</button>
+        ))}
+      </div>
+    )}
+  </div>)}
+  <p class="vv-ksuche__leer" hidden data-kachelsuche-leer>
+    Keine Treffer. Bitte einen anderen Begriff versuchen oder einen anderen Ort wählen.
+  </p>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-kachelsuche]').forEach((box) => {
+    const feld = box.querySelector<HTMLInputElement>('[data-kachelsuche-feld]');
+    const leer = box.querySelector<HTMLElement>('[data-kachelsuche-leer]');
+    const knoepfe = [...box.querySelectorAll<HTMLButtonElement>('.vv-ksuche__ort')];
+    // Das Gitter steht direkt nach der Suche im selben Inhaltsbereich.
+    const bereich = box.parentElement ?? document;
+    const kacheln = [...bereich.querySelectorAll<HTMLElement>('.vv-hubgrid > li')];
+    let ort = '';
+
+    const anwenden = () => {
+      const begriffe = (feld?.value ?? '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+      let sichtbar = 0;
+      for (const k of kacheln) {
+        const text = k.dataset.suche ?? '';
+        const passt =
+          (!ort || k.dataset.ort === ort) && begriffe.every((b) => text.includes(b));
+        k.hidden = !passt;
+        if (passt) sichtbar++;
+      }
+      if (leer) leer.hidden = sichtbar > 0;
+    };
+
+    feld?.addEventListener('input', anwenden);
+    knoepfe.forEach((b) =>
+      b.addEventListener('click', () => {
+        ort = b.dataset.ort ?? '';
+        knoepfe.forEach((x) => {
+          const an = x === b;
+          x.classList.toggle('is-aktiv', an);
+          x.setAttribute('aria-pressed', String(an));
+        });
+        anwenden();
+      }),
+    );
+  });
+</script>
+
+<style>
+  .vv-ksuche {
+    margin: 0 0 var(--vv-space-5);
+    padding: var(--vv-space-4);
+    background: var(--vv-bg-alt);
+    border: 1px solid var(--vv-border-soft);
+    border-radius: var(--vv-radius-lg);
+    display: grid;
+    gap: var(--vv-space-4);
+  }
+  .vv-ksuche__bereiche {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--vv-space-2);
+  }
+  .vv-ksuche__bereich {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 var(--vv-space-4);
+    border-radius: 999px;
+    background: var(--vv-white);
+    border: 1px solid var(--vv-border-soft);
+    color: var(--vv-navy-800);
+    font-weight: 600;
+    font-size: var(--vv-fs-sm);
+    text-decoration: none;
+  }
+  .vv-ksuche__bereich:hover { border-color: var(--vv-sky-400); }
+  .vv-ksuche__bereich.is-aktiv {
+    background: var(--vv-navy-800);
+    border-color: var(--vv-navy-800);
+    color: var(--vv-white);
+  }
+  .vv-ksuche__zeile {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--vv-space-3);
+  }
+  .vv-ksuche__label {
+    position: absolute;
+    width: 1px; height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .vv-ksuche__feld {
+    flex: 1 1 260px;
+    display: flex;
+    align-items: center;
+    gap: var(--vv-space-2);
+    min-height: 46px;
+    padding: 0 var(--vv-space-3);
+    background: var(--vv-white);
+    border: 1px solid var(--vv-border);
+    border-radius: var(--vv-radius-md);
+    color: var(--vv-text-muted);
+  }
+  .vv-ksuche__feld:focus-within { border-color: var(--vv-primary); box-shadow: 0 0 0 3px var(--vv-sky-200); }
+  .vv-ksuche__feld input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font: inherit;
+    font-size: var(--vv-fs-base);
+    color: var(--vv-text);
+  }
+  .vv-ksuche__orte { display: flex; flex-wrap: wrap; gap: var(--vv-space-2); }
+  .vv-ksuche__ort {
+    min-height: 40px;
+    padding: 0 var(--vv-space-3);
+    border-radius: 999px;
+    border: 1px solid var(--vv-border-soft);
+    background: var(--vv-white);
+    color: var(--vv-text);
+    font: inherit;
+    font-size: var(--vv-fs-sm);
+    cursor: pointer;
+  }
+  .vv-ksuche__ort:hover { border-color: var(--vv-sky-400); }
+  .vv-ksuche__ort.is-aktiv { background: var(--vv-green-100); border-color: var(--vv-green-600); color: var(--vv-green-800); font-weight: 600; }
+  .vv-ksuche__leer { margin: 0; color: var(--vv-text-muted); font-size: var(--vv-fs-sm); }
+</style>
