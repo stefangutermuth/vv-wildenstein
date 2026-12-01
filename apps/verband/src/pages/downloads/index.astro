@@ -15,7 +15,7 @@ import VvIcon from '../../components/primitives/VvIcon.astro';
 const VVW_BASE =
   ((import.meta.env.PUBLIC_WP_API_BASE as string | undefined) ??
     (typeof process !== 'undefined' ? process.env.PUBLIC_WP_API_BASE : undefined) ??
-    'https://vv-wildenstein.com/wp-json/wp/v2').replace(/\/wp\/v2\/?$/, '/vvw/v1');
+    'https://cms.vv-wildenstein.com/wp-json/wp/v2').replace(/\/wp\/v2\/?$/, '/vvw/v1');
 
 interface Datei { id: number; titel: string; url: string; seite: string; typ: string }
 interface Gruppe { titel: string; dateien: Datei[] }

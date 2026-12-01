@@ -35,7 +35,7 @@ const AMENITY_LABEL: Record<string, string> = {
 const WP_API_BASE =
   (import.meta.env.PUBLIC_WP_API_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_WP_API_BASE : undefined) ??
-  'https://vv-wildenstein.com/wp-json/wp/v2';
+  'https://cms.vv-wildenstein.com/wp-json/wp/v2';
 const VVW_API_BASE = WP_API_BASE.replace(/\/wp\/v2\/?$/, '/vvw/v1');
 
 const WEEKDAY_NAMES = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];

@@ -252,7 +252,7 @@ const anliegen = Object.entries(ANLIEGEN_LABELS); // [slug, label]
     const btn = document.getElementById('submit-btn') as HTMLButtonElement;
     const API_BASE =
       (import.meta.env.PUBLIC_MELDER_API_BASE as string | undefined) ??
-      'https://vv-wildenstein.com/wp-json/vw-melder/v1';
+      'https://cms.vv-wildenstein.com/wp-json/vw-melder/v1';
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();

@@ -30,7 +30,7 @@ const newestBuildDate = all[0]?.date?.toISOString() ?? new Date().toISOString();
 const WP_API_BASE =
   (import.meta.env.PUBLIC_WP_API_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_WP_API_BASE : undefined) ??
-  'https://vv-wildenstein.com/wp-json/wp/v2';
+  'https://cms.vv-wildenstein.com/wp-json/wp/v2';
 ---
 <BaseLayout title="Neuigkeiten · Grünhainichen" header="compact">
   <GrhPageHeader

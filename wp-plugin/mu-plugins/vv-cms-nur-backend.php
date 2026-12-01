@@ -42,8 +42,20 @@ add_action( 'send_headers', static function () {
 	}
 } );
 
+/* Seiten nicht, Medien schon: Die neuen Seiten binden Bilder und PDFs direkt
+   von cms. ein. Ein pauschales „Disallow: /" nähme sie Suchmaschinen weg.
+   Google folgt der spezifischeren Regel, Allow gewinnt also. */
 add_filter( 'robots_txt', static function ( $ausgabe ) {
-	return vv_cms_ist_backend_host() ? "User-agent: *\nDisallow: /\n" : $ausgabe;
+	if ( ! vv_cms_ist_backend_host() ) return $ausgabe;
+	return "User-agent: *\nAllow: /wp-content/uploads/\nAllow: /*?wpdmdl=\nAllow: /*&wpdmdl=\nDisallow: /\n";
+}, 99 );
+
+/* Absender der WordPress-Mails: Seit home_url auf cms. zeigt, hieße der
+   Standard-Absender wordpress@cms.vv-wildenstein.com. Den behalten wir wie
+   bisher bei wordpress@vv-wildenstein.com — gleiche Zustellbarkeit, kein
+   neues Postfach nötig. Eigene Absender von Plugins bleiben unberührt. */
+add_filter( 'wp_mail_from', static function ( $from ) {
+	return strtolower( (string) $from ) === 'wordpress@' . VV_CMS_HOST ? 'wordpress@vv-wildenstein.com' : $from;
 }, 99 );
 
 add_action( 'template_redirect', static function () {
@@ -53,6 +65,14 @@ add_action( 'template_redirect', static function () {
 	if ( isset( $_GET['wpdmdl'] ) ) return;    // Dateien aus dem Download-Manager
 
 	$pfad = (string) ( $_SERVER['REQUEST_URI'] ?? '/' );
+	/* Fehlende Dateien unter /wp-content (gelöschtes Bild, Tippfehler) landen
+	   bei WordPress. Weiterleiten ginge im Kreis: Die Hauptadresse schickt
+	   /wp-content/… wieder hierher. Also schlicht „nicht gefunden". */
+	if ( preg_match( '#^/(wp-content|wp-includes|wp-admin|wp-json)(/|$)#', $pfad ) ) {
+		status_header( 404 );
+		nocache_headers();
+		exit;
+	}
 	wp_redirect( VV_NEUE_SEITE . $pfad, 301, 'VV cms' );
 	exit;
 }, 0 );

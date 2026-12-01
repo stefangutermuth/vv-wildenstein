@@ -13,7 +13,7 @@ const newestBuildDate = sperrungen[0]?.date?.toISOString() ?? new Date().toISOSt
 const WP_API_BASE =
   (import.meta.env.PUBLIC_WP_API_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_WP_API_BASE : undefined) ??
-  'https://vv-wildenstein.com/wp-json/wp/v2';
+  'https://cms.vv-wildenstein.com/wp-json/wp/v2';
 
 // Sequenzielle Multi-Query-Geocoding-Anfragen (Nominatim erlaubt ~1 req/sec).
 // In-Memory-Cache im Modul macht Reloads schnell.

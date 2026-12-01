@@ -26,33 +26,45 @@ würde. Ohne Vorbereitung wären sofort weg:
   **und** die neue Verbandsseite bedienen (alle vier fallen beim nächsten Build leer aus)
 - Meldungs-Eingang des Mängelmelders
 
-## Der Weg, der funktioniert
+## Der Weg, der funktioniert (Stand 01.12.2026, geprüft)
 
-Vorher: **Vollbackup** (Datenbank + Dateien), am besten außerhalb der Sprechzeiten.
+Seit 10.09.2026 ist WordPress **kein Multisite** mehr; umgestellt werden nur
+die Optionen `siteurl` und `home`, keine wp-config.
 
-1. **Subdomain anlegen** (KAS, durch Stefan): `cms.vv-wildenstein.com`,
-   Dokumentenstamm auf das **bestehende** Verzeichnis `/www/htdocs/w01f6038/vv-wildenstein.com/`.
-   *Namenswahl:* nicht `alt.` — dort läuft künftig das produktive Redaktionssystem.
-2. **WordPress umziehen:**
-   - `wp-config.php`: `DOMAIN_CURRENT_SITE` → `cms.vv-wildenstein.com`
-   - Datenbank: `wp_site.domain`, `wp_blogs.domain` (blog_id 1), `siteurl`/`home` der Hauptsite
-   - Suchen/Ersetzen in Inhalten: `vv-wildenstein.com` → `cms.vv-wildenstein.com`
-     **nur** für `/wp-content/`-Medien; Beitragslinks bleiben, sie werden ohnehin umgeschrieben
-   - Prüfen: Login, Netzwerkverwaltung, Medien, REST (`/wp-json/wp/v2/pages`)
-3. **Frontends nachziehen** — je eine Stelle pro App (`PUBLIC_WP_API_BASE`) plus:
-   - `wp-plugin/vw-melder` → Einstellung `frontend_url`
-   - mu-Plugins mit fester Domain (`vv-rest-*`, `vv-statusleiste`, `vv-deploy-webhook`)
-   - CORS-Freigabe (`vv-rest-cors`) auf die neue Backend-Domain
-4. **Verzeichnis für die neue Seite:** `/www/htdocs/w01f6038/vv-wildenstein-frontend/`,
-   Domain `vv-wildenstein.com` im KAS darauf zeigen lassen, Deploy-Workflow umstellen
-   (`deploy-verband.yml`: Ziel + `PUBLIC_STAGING` entfernen → indexierbar).
-5. **Nachlauf:** Weiterleitungen alter Pfade prüfen, Sitemap, Suchmaschinen-Sperre der
-   Staging-Domain behalten, Statusleiste um die neue Domain ergänzen.
+Vorbereitet:
+- Vollbackup `~/golive-backup-20261201-1504/` (DB + Dateien, Prüfsummen)
+- Subdomain `cms.vv-wildenstein.com` → bestehendes WordPress-Verzeichnis, Let's Encrypt aktiv
+- Branch `golive-verband`: alle Seiten lesen von `cms.`; Verbandsseite deployt nach
+  `/www/htdocs/w01f6038/vv-wildenstein-frontend/` ohne noindex; `.htaccess` leitet
+  `/wp-content`, `/wp-admin`, `/wp-login.php`, `/wp-json`, `?wpdmdl` nach `cms.`,
+  `/download/…` → `/downloads/`, 399 alte Beitragsadressen `/<kürzel>/` →
+  `/neuigkeiten/<kürzel>/` (scripts/alte-adressen.mjs); mu-Plugin `vv-cms-nur-backend`
+- Umstellbefehl auf dem Server: `php ~/golive-siteurl.php cms` (zurück: `… zurueck`)
 
-**Rückfallebene:** Schritt 2 ist in Minuten umkehrbar (Konfiguration + drei DB-Werte zurück).
-Ab Schritt 4 hängt die Rückkehr am KAS-Eintrag der Domain — ebenfalls schnell.
+**Reihenfolge (wichtig!): 1 → 2 → 3 ohne Pause zwischen 2 und 3**
 
-Realistische Dauer: rund eine Stunde konzentriert, plus Prüfzeit.
+1. **Branch nach main mergen.** Warten, bis deploy-verband, deploy-allinkl,
+   deploy-maengelmelder und deploy-mu-plugins grün sind. Die Live-Seiten lesen
+   dann schon von `cms.`; die neue Verbandsseite liegt unsichtbar in
+   `vv-wildenstein-frontend/`. Das mu-Plugin tut unter der Hauptadresse nichts.
+2. **KAS (Stefan):** Domain `vv-wildenstein.com` und `www` auf
+   `/vv-wildenstein-frontend/` umstellen. Prüfen: `curl -sI https://vv-wildenstein.com/`
+   liefert die Astro-Seite.
+3. **Sofort danach:** `php ~/golive-siteurl.php cms`. Prüfen: Login unter
+   `https://cms.vv-wildenstein.com/wp-admin`, `https://cms.vv-wildenstein.com/` → 301
+   auf die Hauptadresse, REST 200, Testmeldung im Mängelmelder, Raumbuchung,
+   Freibad-Anzeige, Downloads, alte Beitragsadressen.
+
+Warum diese Reihenfolge: Stünde `home` schon auf `cms.`, während die Hauptadresse
+noch WordPress ist, leiteten sich beide im Kreis um. Zwischen 2 und 3 kann sich die
+Redaktion nicht anmelden (wenige Minuten).
+
+**Rückweg:** `php ~/golive-siteurl.php zurueck`, dann im KAS die Domain wieder auf
+`/vv-wildenstein.com/`, bei Bedarf Merge-Commit zurücknehmen.
+
+**Nachlauf:** `2026.vv-wildenstein.com` auf die Hauptadresse umleiten, Sitemap in der
+Search Console einreichen, Redaktion über die neue Anmeldeadresse
+`cms.vv-wildenstein.com/wp-admin` informieren, Plugins aufräumen (erst deaktivieren).
 
 ## Archiv-Ansicht (bereits erledigt)
 

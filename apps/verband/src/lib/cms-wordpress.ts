@@ -780,7 +780,7 @@ function wpdmKartenUmbauen(
           ? downloadKarte.get(decodeURIComponent(kuerzel)) ?? downloadKarte.get(kuerzel)
           : undefined;
         if (datei) {
-          datei = datei.replace(/^https?:\/\/(?:www\.)?vv-wildenstein\.com(?=\/wp-content)/i, wpHost);
+          datei = datei.replace(/^https?:\/\/(?:www\.|cms\.)?vv-wildenstein\.com(?=\/wp-content)/i, wpHost);
         } else if (id) {
           // ?wpdmdl=ID auf der Startseite liefert die Datei direkt aus.
           datei = `${wpHost}/?wpdmdl=${id}`;
@@ -1362,7 +1362,7 @@ function rewriteContentUrls(
   // Vor dem Umschreiben der Adressen: sonst wird aus ".../erlebnis@…" ein
   // relativer Pfad, dem man die E-Mail nicht mehr so leicht ansieht.
   out = repariereMailLinks(out);
-  out = out.replace(/https?:\/\/(?:www\.)?vv-wildenstein\.com\/wp-content/g, `${wpHost}/wp-content`);
+  out = out.replace(/https?:\/\/(?:www\.|cms\.)?vv-wildenstein\.com\/wp-content/g, `${wpHost}/wp-content`);
   /* Bilder und Dateien aus der aufgeloesten Multisite: Sie lagen unter
      gruenhainichen.com/wp-content/uploads/sites/2/…, liegen aber auf dem
      zentralen Server. Unter der alten Adresse antwortet heute die neue
@@ -1376,9 +1376,12 @@ function rewriteContentUrls(
   /* Einfache UND doppelte Anführungszeichen: Der Download-Manager schreibt
      href='https://vv-wildenstein.com/download/…/' in einfachen. Auf
      /amter/hauptamt zeigten die Dateititel deshalb weiter auf die alte
-     WordPress-Seite statt auf die Datei. */
+     WordPress-Seite statt auf die Datei.
+     Seit dem Go-Live erzeugt WordPress seine Links mit cms.vv-wildenstein.com
+     (home_url). Die müssen genauso umgeschrieben werden, sonst führten
+     Beitrags- und Kachellinks über die Sperre auf cms. ins Leere. */
   out = out.replace(
-    /href=(["'])https?:\/\/(?:www\.)?vv-wildenstein\.com(\/(?:(?!\1)[\s\S])*)?\1/g,
+    /href=(["'])https?:\/\/(?:www\.|cms\.)?vv-wildenstein\.com(\/(?:(?!\1)[\s\S])*)?\1/g,
     (match, _q: string, rawPath?: string) => {
       const path = rawPath ?? '/';
       // wp-content/wp-json/wp-login/wp-admin niemals relativieren
@@ -1549,7 +1552,7 @@ function extractGridTiles(gridHtml: string): HubTile[] {
       titleMatch[1].match(/<a[^>]*href="([^"]+)"/i)?.[1] ??
       item.match(/class="[^"]*post_image[^"]*"[\s\S]*?<a[^>]*href="([^"]+)"/i)?.[1] ??
       '';
-    const href = hrefRaw.replace(/^https?:\/\/(?:www\.)?vv-wildenstein\.com/i, '').trim();
+    const href = hrefRaw.replace(/^https?:\/\/(?:www\.|cms\.)?vv-wildenstein\.com/i, '').trim();
     const brauchbar =
       href !== '' &&
       !/^\/?$/.test(href) &&
@@ -1999,7 +2002,7 @@ function cptImage(item: WPCptEmbed): string | undefined {
     media.source_url;
   if (isPlaceholderUrl(url)) return undefined;
   const wpHost = WP_BASE.replace(/\/wp-json.*$/, '');
-  return url.replace(/https?:\/\/(?:www\.)?vv-wildenstein\.com/g, wpHost);
+  return url.replace(/https?:\/\/(?:www\.|cms\.)?vv-wildenstein\.com/g, wpHost);
 }
 
 async function fetchCptTiles(

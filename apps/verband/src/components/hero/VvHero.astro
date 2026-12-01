@@ -52,7 +52,7 @@ function freibadStatus(data: FreibadData | null, minutesNow: number) {
 const VVW_BASE =
   ((import.meta.env.PUBLIC_WP_API_BASE as string | undefined) ??
     (typeof process !== 'undefined' ? process.env.PUBLIC_WP_API_BASE : undefined) ??
-    'https://vv-wildenstein.com/wp-json/wp/v2').replace(/\/wp\/v2\/?$/, '/vvw/v1');
+    'https://cms.vv-wildenstein.com/wp-json/wp/v2').replace(/\/wp\/v2\/?$/, '/vvw/v1');
 
 let freibadData: FreibadData | null = null;
 try {
@@ -139,7 +139,7 @@ const freibad = freibadStatus(freibadData, nowMin);
   // Besuchers. Muss zur Logik im Frontmatter passen (dort: Build-Zeit-Stand).
   const API =
     ((import.meta.env.PUBLIC_WP_API_BASE as string | undefined) ??
-      'https://vv-wildenstein.com/wp-json/wp/v2').replace(/\/wp\/v2\/?$/, '/vvw/v1');
+      'https://cms.vv-wildenstein.com/wp-json/wp/v2').replace(/\/wp\/v2\/?$/, '/vvw/v1');
 
   interface Zeitraum { von: string; bis: string; zeitVon: string; zeitBis: string; label: string; offen: boolean }
 

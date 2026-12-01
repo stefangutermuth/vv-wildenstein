@@ -3,7 +3,9 @@
 # =================================================================
 
 # PHP komplett deaktivieren (Static-only, weniger Angriffsfläche)
-<FilesMatch "\.(php|phtml|php[345])$">
+# wp-login.php ausgenommen: Die Adresse steht in Passwort-Mails und
+# Lesezeichen der Redaktion und wird unten nach cms. weitergeleitet.
+<FilesMatch "^(?!wp-login\.php$).+\.(php|phtml|php[345])$">
   Order allow,deny
   Deny from all
 </FilesMatch>
@@ -27,15 +29,22 @@ RewriteRule (.*) https://vv-wildenstein.com/$1 [R=301,L]
 # In Beiträgen, Terminen und draußen verschickten Links stehen aber noch
 # tausendfach Adressen wie vv-wildenstein.com/wp-content/uploads/… — die
 # führen hier auf dieselbe Datei beim Redaktionssystem.
-RewriteRule ^(wp-content|wp-includes)/(.*)$ https://cms.vv-wildenstein.com/$1/$2 [R=301,L,NE]
-RewriteRule ^(wp-admin(?:/.*)?|wp-login\.php)$ https://cms.vv-wildenstein.com/$1 [R=301,L,NE]
-# Schnittstelle mit 307: Bei 301 würde ein Browser aus POST ein GET machen,
-# eine noch im Umlauf befindliche Meldung aus der App ginge dann verloren.
+# Ohne NE: mod_rewrite kodiert Umlaute und Leerzeichen in Dateinamen dann
+# wieder korrekt (…/B%C3%B6rnichen-Maifest.pdf statt roher Bytes).
+RewriteRule ^(wp-content|wp-includes)/(.*)$ https://cms.vv-wildenstein.com/$1/$2 [R=301,L]
+RewriteRule ^(wp-admin(?:/.*)?)$ https://cms.vv-wildenstein.com/$1 [R=301,L]
+# Anmeldung mit 302: Passwort-Links aus Mails tragen ihren Schlüssel im
+# Query-String, der wird automatisch mitgenommen.
+RewriteRule ^wp-login\.php$ https://cms.vv-wildenstein.com/wp-login.php [R=302,L]
+# Schnittstelle: Die eigenen Seiten fragen direkt bei cms. an. Für Abrufe
+# von außen bleibt die alte Adresse nutzbar (307 erhält bei Serveraufrufen
+# die Methode).
 RewriteRule ^wp-json(/.*)?$ https://cms.vv-wildenstein.com/wp-json$1 [R=307,L,NE]
-# Dateien aus dem Download-Manager (vv-wildenstein.com/?wpdmdl=1234)
-RewriteCond %{QUERY_STRING} (^|&)wpdmdl=\d+
-RewriteRule ^$ https://cms.vv-wildenstein.com/ [R=301,L,NE]
-# Alte Paketseiten des Download-Managers → Download-Übersicht der neuen Seite
+# Dateien aus dem Download-Manager, auf jedem Pfad:
+# /?wpdmdl=1234 und /download/<paket>/?wpdmdl=1234
+RewriteCond %{QUERY_STRING} (^|&)wpdmdl=[0-9]+
+RewriteRule ^(.*)$ https://cms.vv-wildenstein.com/$1 [R=302,L]
+# Alte Paketseiten ohne Datei-Parameter → Download-Übersicht der neuen Seite
 # (nicht nach cms., dort leitet die Startseiten-Sperre wieder hierher).
 RewriteRule ^download/ /downloads/ [R=301,L]
 

@@ -154,7 +154,7 @@ const currentStep = steps.findIndex((s) => s.slug === status);
      */
     const API =
       (import.meta.env.PUBLIC_MELDER_API_BASE as string | undefined) ??
-      'https://vv-wildenstein.com/wp-json/vw-melder/v1';
+      'https://cms.vv-wildenstein.com/wp-json/vw-melder/v1';
 
     interface LiveNote { date: string; text: string }
     interface LiveMeldung {
