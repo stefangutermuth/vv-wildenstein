@@ -50,12 +50,58 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
 const fmtUntil = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: 'long' });
 
 // Hero: Glas-Boxen (obere Reihe) — Ziele = echte WP-Seitenpfade
+/* Advent (20.11. bis Heiligabend): Box 4 weist auf den ganzen Lebendigen
+   Adventskalender hin, Box 5 ist die Tür des Tages. Vorher zogen die beiden
+   Highlight-Termine mit ihren langen Titeln („2. Türchen Lebendiger
+   Adventskalender – Märchenstunde in der Kita …") die ganze Reihe in die Höhe.
+   Die Seite baut jeden Morgen neu (deploy-verband.yml), die Tür wechselt mit. */
+const berlinHeute = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date()); // JJJJ-MM-TT
+const [, heuteMonat, heuteTag] = berlinHeute.split('-').map(Number);
+const imAdvent = (heuteMonat === 11 && heuteTag >= 20) || (heuteMonat === 12 && heuteTag <= 24);
+const ADVENT_SEITE = '/leben-freizeit/veranstaltungen/lebendiger-adventskalender-2026/';
+const berlinTag = (d: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(d);
+const uhrzeit = (d: Date) =>
+  new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' }).format(d);
+const tuerchen = termine
+  .map((e) => {
+    const m = e.title.match(/^\s*(\d{1,2})\.\s*Türchen\s+Lebendiger\s+A\w*kalender\s*[–-]\s*(.+)$/i);
+    return m ? { nummer: Number(m[1]), was: m[2].trim(), e } : null;
+  })
+  .filter((t): t is { nummer: number; was: string; e: (typeof termine)[number] } => t !== null)
+  .sort((a, b) => a.e.startDate.valueOf() - b.e.startDate.valueOf());
+const tuerHeute =
+  tuerchen.find((t) => berlinTag(t.e.startDate) === berlinHeute) ??
+  tuerchen.find((t) => berlinTag(t.e.startDate) > berlinHeute);
+const tuerBox = tuerHeute
+  ? {
+      variante: 'tuer' as const,
+      icon: 'star',
+      nummer: tuerHeute.nummer,
+      label: tuerHeute.was,
+      kopf:
+        berlinTag(tuerHeute.e.startDate) === berlinHeute
+          ? 'Heute geöffnet'
+          : `Am ${new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', timeZone: 'Europe/Berlin' }).format(tuerHeute.e.startDate)}`,
+      sub: [
+        tuerHeute.e.endDate && tuerHeute.e.endDate > tuerHeute.e.startDate
+          ? `${uhrzeit(tuerHeute.e.startDate)} bis ${uhrzeit(tuerHeute.e.endDate)} Uhr`
+          : `ab ${uhrzeit(tuerHeute.e.startDate)} Uhr`,
+        tuerHeute.e.location,
+      ].filter(Boolean).join(' · '),
+      href: tuerHeute.e.href,
+    }
+  : null;
+
 const heroBoxes = [
   { icon: 'megaphone',      label: 'Neuigkeiten',    sub: 'Bekanntmachungen',       href: '/neuigkeiten' },
   { icon: 'alert-triangle', label: 'Sperrungen',     sub: 'Verkehr aktuell',        href: '/sperrungen' },
   { icon: 'vote',           label: 'Wahlen',         sub: 'Termine & Informationen', href: '/wahlen' },
-  highlightBox(0),
-  highlightBox(1),
+  ...(imAdvent && tuerBox
+    ? [
+        { variante: 'advent' as const, icon: 'star', label: 'Lebendiger Adventskalender', sub: '1. bis 24. Dezember · alle Türchen', href: ADVENT_SEITE },
+        tuerBox,
+      ]
+    : [highlightBox(0), highlightBox(1)]),
 ];
 
 // Vierte und fünfte Box: die nächsten beiden Termine mit der WordPress-Kategorie
