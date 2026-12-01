@@ -15,9 +15,12 @@ export default defineConfig({
     : [
         sitemap({
           // Seiten ohne Suchwert bzw. reine Formularstrecken auslassen.
+          // Die alten /wirtschaft/<firma>-Seiten sind nur noch Weiterleitungen
+          // (noindex) auf die Profile und gehören nicht in die Sitemap.
           filter: (page) =>
             !page.includes('/404') &&
-            !page.includes('/veranstaltung-einreichen'),
+            !page.includes('/veranstaltung-einreichen') &&
+            !/\/wirtschaft\/(rochhausmuehle|solar-technik-enzmann-e-k|tischlerei-stanzel|zabag-security-engineering-gmbh)\/?$/.test(page),
           changefreq: 'weekly',
           lastmod: new Date(),
         }),

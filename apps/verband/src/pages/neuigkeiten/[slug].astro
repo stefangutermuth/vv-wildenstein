@@ -26,6 +26,17 @@ const categoryLabel: Record<string, string> = {
   ausschreibung:  'Ausschreibung',
 };
 const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: 'long', year: 'numeric' });
+
+/* Das Beitragsbild steht in WordPress neben dem Text, nicht darin. Bei
+   Plakat-Meldungen ist es der ganze Inhalt (/neuigkeiten/achtung-betrugsgefahr/):
+   ohne es sah der Besucher nur Titel und Datum. Steht im Text schon ein Bild,
+   bleibt es weg, sonst erschiene dasselbe Plakat zweimal. */
+const inhalt = item.contentHtml ?? '';
+const bild = item.beitragsbild && !/<img\b/i.test(inhalt) ? item.beitragsbild : undefined;
+// Das PDF nur zeigen, wenn der Text nicht schon darauf verweist.
+const pdfName = item.beitragsPdf?.url.split('/').pop() ?? '';
+const pdf = item.beitragsPdf && !(pdfName && inhalt.includes(pdfName)) ? item.beitragsPdf : undefined;
+const ohneAlles = !inhalt && !item.excerpt && !bild && !pdf;
 ---
 <BaseLayout title={`${item.title} · Verwaltungsverband Wildenstein`} description={(item.excerpt || "").trim().length >= 40 ? item.excerpt.slice(0, 160) : `${item.title}. Eine Meldung des Verwaltungsverbands Wildenstein, Grünhainichen und Börnichen/Erzgeb.`}>
   <VvPageHeader
@@ -40,9 +51,29 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: 'long'
         <time>{fmtDate.format(item.date)}</time>
       </p>
 
-      {item.contentHtml
-        ? <article class="vv-prose" set:html={item.contentHtml} />
-        : <article class="vv-prose"><p>{item.excerpt}</p></article>}
+      {bild && (
+        <a href={bild.gross} class="vv-post__bild">
+          <img src={bild.klein} alt={bild.alt} decoding="async" />
+        </a>
+      )}
+
+      {inhalt
+        ? <article class="vv-prose" set:html={inhalt} />
+        : item.excerpt && <article class="vv-prose"><p>{item.excerpt}</p></article>}
+
+      {pdf && (
+        <div class="vv-prose vv-post__pdf">
+          <a class="vv-datei" href={pdf.url} target="_blank" rel="noopener">
+            <span class="vv-datei__art" aria-hidden="true">PDF</span>
+            <span class="vv-datei__text">
+              <span class="vv-datei__titel">{pdf.titel}</span>
+              <span class="vv-datei__angaben">Als PDF öffnen</span>
+            </span>
+          </a>
+        </div>
+      )}
+
+      {ohneAlles && <p class="vv-post__leer">Zu dieser Meldung gibt es keinen weiteren Text.</p>}
 
       <a href="/neuigkeiten" class="vv-post__back">
         <VvIcon name="arrow-right" size={14} class="vv-post__back-icon" />
@@ -67,6 +98,23 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: 'long'
     font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em;
     font-weight: 700; color: var(--vv-green-800);
   }
+  .vv-post__bild {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin-bottom: var(--vv-space-5);
+  }
+  .vv-post__bild img {
+    display: block;
+    max-width: 100%;
+    max-height: 80vh;
+    width: auto;
+    height: auto;
+    border-radius: var(--vv-radius-md);
+    box-shadow: var(--vv-shadow-sm);
+  }
+  .vv-post__pdf { margin-top: var(--vv-space-5); }
+  .vv-post__leer { color: var(--vv-text-muted); }
   .vv-post__back {
     display: inline-flex; align-items: center; gap: 8px;
     margin-top: var(--vv-space-7);

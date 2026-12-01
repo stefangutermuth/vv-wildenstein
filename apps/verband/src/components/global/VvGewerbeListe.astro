@@ -11,6 +11,7 @@
  */
 import VvIcon from '../primitives/VvIcon.astro';
 import type { HubTile } from '../../lib/cms-wordpress';
+import { telefonTeile } from '../../lib/telefon';
 
 interface Props {
   tiles: HubTile[];
@@ -48,7 +49,6 @@ const branchen = [...gruppen.entries()]
     a.name === OHNE ? 1 : b.name === OHNE ? -1 : a.name.localeCompare(b.name, 'de'),
   );
 
-const telLink = (t: string) => `tel:${t.replace(/[^\d+]/g, '')}`;
 const webLink = (w: string) => (/^https?:\/\//i.test(w) ? w : `https://${w}`);
 const webText = (w: string) => w.replace(/^https?:\/\//i, '').replace(/\/$/, '');
 ---
@@ -78,17 +78,35 @@ const webText = (w: string) => w.replace(/^https?:\/\//i, '').replace(/\/$/, '')
             </div>
 
             <div class="vv-gewerbe__anschrift">
-              {k?.strasse_hausnummer || k?.plz_ort
-                ? <span>{[k?.strasse_hausnummer, k?.plz_ort].filter(Boolean).join(', ')}</span>
-                : <span class="vv-gewerbe__leer">—</span>}
+              {/* Ohne Anschrift bleibt die Spalte leer. Vorher stand hier ein
+                  grauer Strich „—“, auf /wirtschaft 24-mal, das wirkte unfertig. */}
+              {(k?.strasse_hausnummer || k?.plz_ort) && (
+                <span>{[k?.strasse_hausnummer, k?.plz_ort].filter(Boolean).join(', ')}</span>
+              )}
             </div>
 
             <div class="vv-gewerbe__kontakt">
-              {k?.telefon && (
-                <a href={telLink(k.telefon)}>
-                  <VvIcon name="phone" size={13} />{k.telefon}
-                </a>
-              )}
+              {/* Festnetz und Mobil, jede Nummer ein eigener Verweis. Mobil
+                  fehlte hier ganz: Sebastian Hähnel (0174 3218727) stand ohne
+                  Nummer im Verzeichnis, obwohl sein Profil sie zeigt. */}
+              {[k?.telefon, k?.mobil].filter((f): f is string => Boolean(f)).map((feld) => {
+                const teile = telefonTeile(feld);
+                /* Eine einzige Nummer ohne Zusatz: wie bisher ein Verweis mit
+                   Symbol. Sonst der ganze Feldtext, darin die Nummern verlinkt
+                   („015255263696 oder 01622110490“). */
+                return teile.length === 1 && teile[0].href ? (
+                  <a href={teile[0].href}>
+                    <VvIcon name="phone" size={13} />{teile[0].text}
+                  </a>
+                ) : (
+                  <span class="vv-gewerbe__tel">
+                    <VvIcon name="phone" size={13} />
+                    <span>
+                      {teile.map((t) => (t.href ? <a href={t.href}>{t.text}</a> : t.nurAbstand ? ' · ' : t.text))}
+                    </span>
+                  </span>
+                );
+              })}
               {k?.email && (
                 <a href={`mailto:${k.email}`}>
                   <VvIcon name="mail" size={13} />{k.email}
@@ -99,7 +117,6 @@ const webText = (w: string) => w.replace(/^https?:\/\//i, '').replace(/\/$/, '')
                   <VvIcon name="arrow-up-right" size={13} />{webText(k.website)}
                 </a>
               )}
-              {!k?.telefon && !k?.email && !k?.website && <span class="vv-gewerbe__leer">—</span>}
             </div>
           </li>
         );
@@ -200,5 +217,9 @@ const webText = (w: string) => w.replace(/^https?:\/\//i, '').replace(/\/$/, '')
   }
   .vv-gewerbe__kontakt a:hover { text-decoration: underline; }
   .vv-gewerbe__kontakt :global(svg) { color: var(--vv-sky-500); flex: none; }
-  .vv-gewerbe__leer { color: var(--vv-text-muted); }
+  /* Telefonfeld mit Zusatztext oder mehreren Nummern: Symbol vorn, der Text
+     läuft als Fließtext, damit Verweise und Wörter normal umbrechen. */
+  .vv-gewerbe__tel { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; }
+  .vv-gewerbe__tel > span { display: inline; }
+  .vv-gewerbe__tel > span a { display: inline; }
 </style>

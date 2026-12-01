@@ -55,6 +55,17 @@
   border-top: 1px solid var(--vv-border-soft);
   margin: var(--vv-space-6) 0;
 }
+/* Trennlinie aus einer Strichzeile mitten in einem Absatz (cms-wordpress.ts,
+   trennlinienAusStrichen), z. B. in der Bahn-Pressemitteilung. */
+.vv-prose .vv-trennlinie {
+  display: block;
+  border-top: 1px solid var(--vv-border-soft);
+  margin: 0.6em 0;
+}
+
+/* Sicherheitsnetz zur Bereinigung im Build (entferneLeerstellen): Leere
+   Absaetze und Ueberschriften nehmen keinen Platz ein. */
+.vv-prose :is(p, h1, h2, h3, h4, h5, h6):empty { display: none; }
 
 /* Vorformatierter Text aus dem Redaktionssystem.
    Die Redaktion nutzt <pre> gelegentlich fuer Aufzaehlungen. Ohne Umbruch
@@ -322,31 +333,40 @@
 }
 .vv-prose a.w-btn:hover { background: var(--vv-primary-hover); transform: translateY(-2px); }
 
-/* --- Download-Manager (PDF-/Datei-Downloads) ----------------- */
-.vv-prose .wpdm_icon {
-  width: 44px !important;
-  height: 44px !important;
-  border-radius: 0;
-}
-.vv-prose .link-template-default.card,
-.vv-prose [class*='link-template'] {
-  display: block;
+/* --- Download-Manager (PDF-/Datei-Downloads) -----------------
+   Die WPDM-Karten baut wpdmKartenUmbauen (cms-wordpress.ts) zu einer
+   einzigen anklickbaren Zeile um: Dateiart-Marke, Titel, „PDF · 557 KB“.
+   Die ganze Zeile ist der Link, damit es keinen toten Knopf mehr gibt. */
+.vv-prose a.vv-datei {
+  display: flex;
+  align-items: center;
+  gap: var(--vv-space-4);
   background: var(--vv-bg-alt);
   border: 1px solid var(--vv-border-soft);
   border-radius: var(--vv-radius-md);
   padding: var(--vv-space-3) var(--vv-space-4);
   margin: 0 0 var(--vv-space-3);
+  color: var(--vv-navy-800);
+  text-decoration: none;
   transition: border-color var(--vv-dur-fast), box-shadow var(--vv-dur-fast);
 }
-.vv-prose [class*='link-template']:hover { border-color: var(--vv-sky-400); box-shadow: var(--vv-shadow-sm); }
-.vv-prose [class*='link-template'] .card-body { padding: 0; }
-.vv-prose [class*='link-template'] .media { display: flex; align-items: center; gap: var(--vv-space-4); }
-.vv-prose [class*='link-template'] .media > div:first-child { flex-shrink: 0; }
-.vv-prose [class*='link-template'] .media-body { min-width: 0; }
-.vv-prose [class*='link-template'] a { text-decoration: none; font-weight: 600; color: var(--vv-navy-800); }
-.vv-prose [class*='link-template'] a:hover { color: var(--vv-navy-900); }
-.vv-prose [class*='link-template'] .text-muted,
-.vv-prose [class*='link-template'] small { color: var(--vv-text-muted); font-size: var(--vv-fs-sm); }
+.vv-prose a.vv-datei:hover { border-color: var(--vv-sky-400); box-shadow: var(--vv-shadow-sm); color: var(--vv-navy-900); }
+.vv-prose .vv-datei__art {
+  flex-shrink: 0;
+  min-width: 44px;
+  padding: 0.55em 0.4em;
+  border-radius: var(--vv-radius-sm, 6px);
+  background: var(--vv-primary);
+  color: var(--vv-white);
+  font-size: var(--vv-fs-xs, 0.75rem);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+.vv-prose .vv-datei__text { display: flex; flex-direction: column; min-width: 0; }
+.vv-prose .vv-datei__titel { font-weight: 600; overflow-wrap: anywhere; }
+.vv-prose a.vv-datei:hover .vv-datei__titel { text-decoration: underline; text-decoration-color: var(--vv-sky-400); }
+.vv-prose .vv-datei__angaben { color: var(--vv-text-muted); font-size: var(--vv-fs-sm); font-weight: 400; }
 
 /* --- Kleinkram --------------------------------------------- */
 .vv-prose .w-separator { height: var(--vv-space-5); }

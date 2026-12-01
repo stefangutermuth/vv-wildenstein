@@ -8,7 +8,29 @@ import { getNews, getEvents } from '../lib/cms';
 
 const newsAll = await getNews();
 const termine = await getEvents();
-const sperrungen = newsAll.filter((n) => n.category === 'sperrung').slice(0, 3);
+/* Verkehrsmeldungen für den Kasten „Aktuell unterwegs“:
+   - Gleicher Titel nur einmal, und zwar die neueste Meldung. Zweimal
+     „Vollsperrung Oswald-Wagner-Str. Grünhainichen“ untereinander sah aus wie
+     eine Dopplung (die Liste ist nach Datum absteigend sortiert).
+   - Meldungen, deren Titel ein abgelaufenes Enddatum trägt („… bis
+     09.10.2026“), sind nicht mehr „aktuell unterwegs“. Auf /sperrungen stehen
+     sie weiter unter „Beendet“. */
+const heuteFrueh = new Date();
+heuteFrueh.setHours(0, 0, 0, 0);
+const sperrungTitel = new Set<string>();
+const sperrungen = newsAll
+  .filter((n) => n.category === 'sperrung')
+  .filter((n) => {
+    const bis = n.title.match(/\bbis\s+(?:zum\s+)?(\d{1,2})\.(\d{1,2})\.(\d{4})\b/i);
+    return !bis || new Date(Number(bis[3]), Number(bis[2]) - 1, Number(bis[1])) >= heuteFrueh;
+  })
+  .filter((n) => {
+    const schluessel = n.title.toLowerCase().replace(/\s+/g, ' ').trim();
+    if (sperrungTitel.has(schluessel)) return false;
+    sperrungTitel.add(schluessel);
+    return true;
+  })
+  .slice(0, 3);
 const news = newsAll.filter((n) => n.category !== 'sperrung');
 const featured = news.find((n) => n.featured) ?? news[0];
 const newsRest = news.filter((n) => n.slug !== featured?.slug).slice(0, 4);
@@ -89,7 +111,8 @@ const aemter = [
 
 // Highlight-Kacheln (wie im Original — hohe Bild-Kacheln auf Topo-Muster)
 const highlights = [
-  { label: 'Grundschul-Neubau: Einzug am 01.11.2022', href: '/grundschul-neubau', image: '/images/highlights/grundschul.jpg' },
+  // Bis Dezember 2026 „Grundschul-Neubau: Einzug am 01.11.2022“, vier Jahre nach dem Einzug keine Neuigkeit mehr
+  { label: 'Grundschule im Grünen', href: '/grundschul-neubau', image: '/images/highlights/grundschul.jpg' },
   { label: 'Mängel-Melder', href: 'https://melder.vv-wildenstein.com', image: '/images/highlights/maengelmelder.jpg', external: true },
   { label: 'Heiraten',      href: '/heiraten', image: '/images/highlights/heiraten.jpg' },
   { label: 'Amtsblatt',     href: '/amtsblatt', image: '/images/highlights/amtsblatt.jpg' },
@@ -174,8 +197,12 @@ const winter = (monat === 11 && heute.getDate() >= 20) || monat === 12 || monat 
                     {s.affectedStreet && (
                       <span class="vv-alert__meta"><VvIcon name="map-pin" size={12} /> {s.affectedStreet}</span>
                     )}
-                    {s.validUntil && (
+                    {s.validUntil ? (
                       <span class="vv-alert__until"><VvIcon name="clock" size={12} /> gültig bis {fmtUntil.format(s.validUntil)}</span>
+                    ) : (
+                      /* Ohne Enddatum wenigstens der Stand, sonst sind zwei
+                         Meldungen zur selben Straße nicht zu unterscheiden. */
+                      <span class="vv-alert__meta"><VvIcon name="calendar" size={12} /> gemeldet am {fmtDate.format(s.date)}</span>
                     )}
                   </span>
                 </a>
@@ -259,7 +286,8 @@ const winter = (monat === 11 && heute.getDate() >= 20) || monat === 12 || monat 
       </div>
       <ul class="vv-about__stats vv-reveal">
         <li><strong>2</strong><span>Mitgliedsgemeinden</span></li>
-        <li><strong>14</strong><span>Fachbereiche & Ämter</span></li>
+        {/* Gezählt wird die Ämterliste darüber: Die feste 14 passte nicht zu den 11 Kacheln. */}
+        <li><strong>{aemter.length}</strong><span>Fachbereiche & Ämter</span></li>
         <li><strong>1</strong><span>gemeinsame Verwaltung</span></li>
       </ul>
     </div>

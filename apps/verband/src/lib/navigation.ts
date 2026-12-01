@@ -86,7 +86,10 @@ export const navigation: NavItem[] = [
       { label: 'Freizeit & Kultur',    href: '/leben-freizeit/freizeit' },
       { label: 'Freibad',              href: '/leben-freizeit/freibad' },
       { label: 'Veranstaltungen',      href: '/veranstaltungen' },
-      { label: 'Adventskalender',      href: '/lebendigen-adventskalender' },
+      /* Die Seite des laufenden Jahres. /lebendigen-adventskalender ist die
+         alte Fassung mit dem Programm von 2019 („01.12.19“), die stand hier
+         bis Dezember 2026. Für 2027 auf die neue Jahresseite umstellen. */
+      { label: 'Adventskalender',      href: '/leben-freizeit/veranstaltungen/lebendiger-adventskalender-2026' },
     ],
   },
   {

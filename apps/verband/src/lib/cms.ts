@@ -25,6 +25,11 @@ export interface NewsItem {
   date: Date;
   category: NewsCategory;
   image?: string;
+  /** Beitragsbild aus WordPress für die Detailseite (klein = Anzeige,
+   *  gross = Lightbox). Fehlt, wenn das Kachelbild nur aus dem Text stammt. */
+  beitragsbild?: { klein: string; gross: string; alt: string };
+  /** Beitragsbild, das ein PDF ist (Plakat als PDF hochgeladen) */
+  beitragsPdf?: { url: string; titel: string };
   excerpt: string;
   featured: boolean;
   href: string;
@@ -86,6 +91,8 @@ export interface EventItem {
   teaser: string;
   featured: boolean;
   image?: string;
+  /** Alternativtext zum Bild: aus der Mediathek, sonst der Titel */
+  imageAlt?: string;
   href: string;
   /** Volltext (gerendertes HTML) — nur bei Quelle WordPress befüllt */
   contentHtml?: string;

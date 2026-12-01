@@ -30,6 +30,7 @@ import {
   fetchGremien,
   loeseBeitragslisten,
   beitragslisteFuerKuerzel,
+  decodeEntities,
   leseFoerderbloecke,
   fetchAusschreibungen,
   type HubSources,
@@ -158,26 +159,57 @@ export async function getStaticPaths() {
     return text.length < 40 && !pg.kontakt && !pg.gallery?.length;
   }
 
+  /* Alte Impreza-Firmenseiten unter /wirtschaft/ (Rochhausmühle, Tischlerei
+     Stanzel, ZABAG, Solar-Technik Enzmann): Jede dieser Firmen hat längst ein
+     Profil unter /profile/. Die Seiten zeigten den rohen Baukasten (leere
+     „NEUIGKEITEN“, Telefon ohne Beschriftung, unverlinkte E-Mail) und standen
+     in der Sitemap. Statt sie zu bauen, leitet ihre alte Adresse auf das
+     Profil weiter, damit Lesezeichen und Suchtreffer nicht ins Leere laufen.
+     Erkannt wird das Profil am gleichen Kürzel oder am gleichen Titel
+     (Solar: solar-technik-enzmann-e-k → …-holger-und-heike-enzmann-gbr). */
+  const titelSchluessel = (t: string) => t.toLowerCase().replace(/[^a-z0-9äöüß]+/g, '');
+  const profilNachSchluessel = new Map<string, WPPageItem>();
+  for (const c of cpts) {
+    if (!c.path.startsWith('/profile/')) continue;
+    profilNachSchluessel.set(`k:${c.slug}`, c);
+    profilNachSchluessel.set(`t:${titelSchluessel(c.title)}`, c);
+  }
+  const cptMenge = new Set(cpts);
+
   const seen = new Set<string>();
   const routes = [];
+  const weiterleitungen: Array<{ params: { slug: string }; props: Record<string, unknown> }> = [];
   for (const page of [...pages, ...cpts]) {
     const slug = page.path.replace(/^\//, '').replace(/\/$/, '');
     if (!slug || RESERVED.has(slug.split('/')[0]) || seen.has(slug)) continue;
     seen.add(slug);
+    if (!cptMenge.has(page) && /^wirtschaft\/[^/]+$/.test(slug)) {
+      const profil =
+        profilNachSchluessel.get(`k:${page.slug}`) ?? profilNachSchluessel.get(`t:${titelSchluessel(page.title)}`);
+      if (profil) {
+        weiterleitungen.push({ params: { slug }, props: { weiterleitung: profil.path, page: profil } });
+        continue;
+      }
+    }
     /* Native Kacheln, wo ein Impreza-Portalgitter entfernt wurde — oder wo das
        Seitenkürzel einer Gewerbekategorie entspricht. Letzteres rettet Seiten,
        die im Redaktionssystem leer sind: /leben-freizeit/einkaufen und
        /leben-freizeit/kindergarten hatten nie ein Gitter, die alte Seite
        verwies für sie auf das Kategorie-Archiv. */
     const kuerzel = page.path.split('/').pop() ?? '';
-    const passtZurKategorie = hub.profile.some((t) => t.kats?.includes(kuerzel));
+    /* Nur für echte Seiten: Ein Profil, dessen Kürzel zufällig auch eine
+       Gewerbekategorie ist (/profile/hort-waldis-kids, Kategorie „Hort Waldis
+       Kids“), zeigte sonst eine Kachel auf sich selbst. */
+    const passtZurKategorie = !cptMenge.has(page) && hub.profile.some((t) => t.kats?.includes(kuerzel));
     /* Leere Elternseiten zeigen ihre Unterseiten — /informationen stand sonst
        als Sackgasse da, obwohl drei Unterseiten daran haengen. */
     const leerMitKindern = textLeer(page) && (childrenByParent.get(page.id)?.length ?? 0) > 0;
-    const hubTiles =
+    // Eine Kachel, die auf die Seite selbst zeigt, führt nirgendwohin.
+    const hubTiles = (
       page.hadHubGrid || passtZurKategorie || leerMitKindern
         ? resolveHubTiles(page, childrenByParent, hub, byId)
-        : [];
+        : []
+    ).filter((t) => t.href.replace(/\/$/, '') !== page.path.replace(/\/$/, ''));
     routes.push({
       params: { slug },
       props: { page, hubTiles, hubIcon: pickHubIcon(page.path) },
@@ -276,10 +308,11 @@ export async function getStaticPaths() {
       }
     }
   }
-  return routes;
+  return [...routes, ...weiterleitungen];
 }
 
-const { page, hubTiles, hubIcon: tileIcon, seitenAmt, bereiche, inlineGruppen } = Astro.props as {
+const { page, hubTiles = [], hubIcon: tileIcon, seitenAmt, bereiche, inlineGruppen, weiterleitung } = Astro.props as {
+  weiterleitung?: string;
   page: WPPageItem;
   hubTiles: HubTile[];
   hubIcon: string;
@@ -287,6 +320,21 @@ const { page, hubTiles, hubIcon: tileIcon, seitenAmt, bereiche, inlineGruppen } 
   bereiche?: Array<{ title: string; href: string; aktiv?: boolean }>;
   inlineGruppen?: HubTile[][];
 };
+/* Alte Firmenseite unter /wirtschaft/ → Profil (siehe getStaticPaths). Eine
+   kleine Seite mit meta refresh und RELATIVEM Ziel. Astro.redirect setzte die
+   Live-Adresse aus `site` davor und hätte von der Testseite
+   2026.vv-wildenstein.com auf die alte WordPress-Seite geführt. */
+if (weiterleitung) {
+  const ziel = `${weiterleitung}/`;
+  const titel = page.title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  return new Response(
+    `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${titel} · Verwaltungsverband Wildenstein</title>` +
+      `<meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${ziel}">` +
+      `<link rel="canonical" href="${new URL(ziel, Astro.site).toString()}"></head>` +
+      `<body><p>Diese Seite ist umgezogen: <a href="${ziel}">${titel}</a></p></body></html>`,
+    { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+  );
+}
 const alteLeiste = page.alteSeitenleiste;
 /* Rechte Kontaktspalte statt des Textblocks unter den Kacheln */
 const zeigeKontaktLeiste = Boolean(seitenAmt?.kontakt || alteLeiste?.kontaktHtml);
@@ -468,8 +516,28 @@ const textteilLeer = inhaltOhneDoppel.replace(/<[^>]*>/g, ' ').replace(/\s+/g, '
    der Seitentitel — bei 170 Seiten waren das unter 20 Zeichen, also nichts
    Brauchbares. Jetzt der Anfang des Inhalts, sonst die Anschrift aus den
    Kontaktdaten, sonst ein Satz aus dem Titel. */
+/* Für die Beschreibung Inline-Tags ohne Leerzeichen entfernen, sonst wurde aus
+   <span class="first-letter">W</span>illkommen „W illkommen“. Entities
+   dekodieren: Astro kodiert das Attribut selbst, aus &#8222; wurde sonst
+   „&#38;#8222;“. Sätze wie „Die Seite befindet sich im Aufbau.“ sagen in
+   einem Suchtreffer nichts (Hauptamt, Personalamt) und fallen weg. */
+const beschreibungsText = decodeEntities(
+  inhaltHtml
+    /* Dateizeilen: Das Kästchen „PDF“ ist Zierde (aria-hidden) und gehört
+       nicht in den Satz, Art und Größe dahinter sind eigene Wörter. Sonst
+       stand dort „PDFAntrag auf Annahme einer Spende“. */
+    .replace(/<span\b[^>]*\baria-hidden="true"[^>]*>[^<]*<\/span>/gi, ' ')
+    .replace(/<span\b[^>]*\bvv-datei__angaben\b[^>]*>/gi, ' ')
+    .replace(/<\/?(?:span|a|strong|b|em|i|u|small|sup|sub|abbr)\b[^>]*>/gi, '')
+    .replace(/<[^>]*>/g, ' '),
+)
+  .replace(/\s+/g, ' ')
+  .split(/(?<=[.!?])\s+/)
+  .filter((satz) => !/\bim\s+Aufbau\b|^(?:Weitere\s+)?Informationen(?:\s+hierzu)?\s+folgen|^Wir bitten um Ihr Verständnis|^Vielen Dank(?:\s+für Ihr Verständnis)?[.!]?$/i.test(satz.trim()))
+  .join(' ')
+  .trim();
 const beschreibung = (() => {
-  const ausText = contentText.replace(/\s+/g, ' ').trim();
+  const ausText = beschreibungsText;
   if (ausText.length >= 60) {
     const kurz = ausText.slice(0, 155);
     return (kurz.length < ausText.length ? kurz.replace(/\s+\S*$/, '') + ' …' : kurz);
@@ -483,7 +551,7 @@ const beschreibung = (() => {
 const parentPath = page.breadcrumb.length ? page.breadcrumb[page.breadcrumb.length - 1].path : '/';
 const parentTitle = page.breadcrumb.length ? page.breadcrumb[page.breadcrumb.length - 1].title : 'Startseite';
 ---
-<BaseLayout title={`${page.title} · Verwaltungsverband Wildenstein`} description={beschreibung}>
+<BaseLayout title={`${page.title} · Verwaltungsverband Wildenstein`} description={beschreibung} noindex={isEmpty}>
   <VvPageHeader title={page.title} breadcrumb={page.breadcrumb} bild={kopfBild} />
   <div class="vv-pagebody">
     <div class="vv-container">

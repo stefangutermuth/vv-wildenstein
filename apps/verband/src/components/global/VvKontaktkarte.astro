@@ -9,6 +9,7 @@
  */
 import type { VvKontakt } from '../../lib/cms-wordpress';
 import VvIcon from '../primitives/VvIcon.astro';
+import { telefonTeile } from '../../lib/telefon';
 
 interface Props {
   kontakt: VvKontakt;
@@ -25,22 +26,35 @@ const { kontakt, title = 'Kontakt', ohneBloecke = false } = Astro.props;
 // Ämter pflegen eine mehrzeilige „Anschrift", Profile/Vereine Straße + PLZ getrennt.
 const adresse = kontakt.anschrift?.trim()
   || [kontakt.strasse_hausnummer, kontakt.plz_ort].filter(Boolean).join(', ');
-const telHref = kontakt.telefon ? `tel:${kontakt.telefon.replace(/[^\d+]/g, '')}` : '';
+// Jede Nummer im Feld einzeln verlinkt, der übrige Text bleibt stehen
+// („Wilfried Hempe: 0172/ 35 36 797 oder Carin Hempe: …“).
+const telTeile = kontakt.telefon ? telefonTeile(kontakt.telefon) : [];
+const mobilTeile = kontakt.mobil ? telefonTeile(kontakt.mobil) : [];
 const webHref = kontakt.website
   ? /^https?:\/\//i.test(kontakt.website)
     ? kontakt.website
     : `https://${kontakt.website}`
   : '';
 const webLabel = kontakt.website?.replace(/^https?:\/\//i, '').replace(/\/$/, '');
-const hasAny = Boolean(
+/* Zeilen und Textblöcke getrennt zählen. Auf „Kurzfilme über Grünhainichen“
+   stand nur ein Satz im Öffnungszeiten-Feld: Die Karte zeigte darüber
+   „Kontakt“ und eine leere Liste. Ohne Zeilen gibt es jetzt weder
+   Überschrift noch Liste, der Textblock bleibt aber sichtbar. */
+const hatZeilen = Boolean(
   kontakt.fuehrende_person || adresse || kontakt.telefon || kontakt.email || kontakt.website ||
-  kontakt.mitglieder || kontakt.oeffnungszeiten || kontakt.fax || kontakt.mobil ||
-  kontakt.informationen || kontakt.email2,
+  kontakt.mitglieder || kontakt.fax || kontakt.mobil || kontakt.email2,
 );
+const hatBloecke = !ohneBloecke &&
+  Boolean(kontakt.oeffnungszeiten || kontakt.informationen || kontakt.sonstiges);
+const hasAny = hatZeilen || hatBloecke;
+/* Ohne Kontaktzeilen fehlt die h2 der Karte; die Blocktitel rücken dann eine
+   Ebene auf, sonst spränge die Gliederung von h1 auf h3. */
+const BlockTitel = hatZeilen ? 'h3' : 'h2';
 ---
 {hasAny && (
-  <aside class="vv-kontakt" aria-label={title}>
-    <h2 class="vv-kontakt__title">{title}</h2>
+  <aside class="vv-kontakt" aria-label={hatZeilen ? title : 'Hinweise'}>
+    {hatZeilen && <h2 class="vv-kontakt__title">{title}</h2>}
+    {hatZeilen && (
     <dl class="vv-kontakt__list">
       {kontakt.fuehrende_person && (
         <div class="vv-kontakt__row">
@@ -60,14 +74,14 @@ const hasAny = Boolean(
       {kontakt.telefon && (
         <div class="vv-kontakt__row">
           <dt><VvIcon name="phone" size={17} /><span class="vv-sr">Telefon</span></dt>
-          <dd><a href={telHref}>{kontakt.telefon}</a></dd>
+          <dd>{telTeile.map((t) => (t.href ? <a href={t.href}>{t.text}</a> : t.nurAbstand ? '\n' : t.text))}</dd>
         </div>
       )}
       {kontakt.mobil && (
         <div class="vv-kontakt__row">
           <dt><VvIcon name="phone" size={17} /><span class="vv-sr">Mobil</span></dt>
           <dd>
-            <a href={`tel:${kontakt.mobil.replace(/[^\d+]/g, '')}`}>{kontakt.mobil}</a>
+            {mobilTeile.map((t) => (t.href ? <a href={t.href}>{t.text}</a> : t.nurAbstand ? '\n' : t.text))}
             <span class="vv-kontakt__hint" aria-hidden="true">mobil</span>
           </dd>
         </div>
@@ -106,15 +120,16 @@ const hasAny = Boolean(
         </div>
       )}
     </dl>
+    )}
     {!ohneBloecke && kontakt.oeffnungszeiten && (
       <div class="vv-kontakt__block">
-        <h3>Sprech- &amp; Öffnungszeiten</h3>
+        <BlockTitel>Sprech- &amp; Öffnungszeiten</BlockTitel>
         <p>{kontakt.oeffnungszeiten}</p>
       </div>
     )}
     {!ohneBloecke && kontakt.informationen && (
       <div class="vv-kontakt__block">
-        <h3>Weitere Informationen</h3>
+        <BlockTitel>Weitere Informationen</BlockTitel>
         <p>{kontakt.informationen}</p>
       </div>
     )}
@@ -169,7 +184,7 @@ const hasAny = Boolean(
     padding-top: var(--vv-space-4);
     border-top: 1px solid var(--vv-border-soft);
   }
-  .vv-kontakt__block h3 {
+  .vv-kontakt__block :is(h2, h3) {
     margin: 0 0 var(--vv-space-2);
     font-size: var(--vv-fs-base);
     color: var(--vv-navy-800);
@@ -195,6 +210,9 @@ const hasAny = Boolean(
   }
   :global(.vv-seitenleiste) .vv-kontakt__title { margin-bottom: var(--vv-space-3); }
   .vv-kontakt__row dd { white-space: pre-line; }
+  /* Karte ohne Kontaktzeilen: Der erste Textblock braucht keine Trennlinie
+     nach oben, darüber steht ja nichts. */
+  .vv-kontakt > .vv-kontakt__block:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
   .vv-sr {
     position: absolute;
     width: 1px; height: 1px;

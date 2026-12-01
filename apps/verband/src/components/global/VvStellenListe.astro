@@ -9,6 +9,7 @@
  */
 import VvIcon from '../primitives/VvIcon.astro';
 import type { VvStelle } from '../../lib/cms-wordpress';
+import { telefonTeile } from '../../lib/telefon';
 
 interface Props {
   stellen: VvStelle[];
@@ -72,11 +73,21 @@ const datum = (iso?: string) => {
               <VvIcon name="mail" size={15} />{s.email}
             </a>
           )}
-          {s.telefon && (
-            <a class="vv-stellen__link" href={`tel:${s.telefon.replace(/[^\d+]/g, '')}`}>
-              <VvIcon name="phone" size={15} />{s.telefon}
-            </a>
-          )}
+          {s.telefon && (() => {
+            /* Jede Nummer ein eigener Verweis (lib/telefon.ts); zwei Nummern
+               in einem Feld ergaben vorher eine unwählbare Ziffernkette. */
+            const teile = telefonTeile(s.telefon);
+            return teile.length === 1 && teile[0].href ? (
+              <a class="vv-stellen__link" href={teile[0].href}>
+                <VvIcon name="phone" size={15} />{teile[0].text}
+              </a>
+            ) : (
+              <span>
+                <VvIcon name="phone" size={15} />{' '}
+                {teile.map((t) => (t.href ? <a class="vv-stellen__link" href={t.href}>{t.text}</a> : t.nurAbstand ? ' · ' : t.text))}
+              </span>
+            );
+          })()}
           {s.website && (
             <a class="vv-stellen__link" href={s.website} target="_blank" rel="noopener">
               <VvIcon name="arrow-up-right" size={15} />

@@ -9,6 +9,7 @@ import VvPageHeader from '../../components/global/VvPageHeader.astro';
 import VvIcon from '../../components/primitives/VvIcon.astro';
 import { getEvents } from '../../lib/cms';
 import type { EventItem } from '../../lib/cms';
+import { hatEchtenInhalt } from '../../lib/cms-wordpress';
 
 export async function getStaticPaths() {
   const events = await getEvents();
@@ -25,6 +26,14 @@ const fmtFull = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: '2-digi
 const fmtTime = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
 const dayKey = (d: Date) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: TZ }).format(d);
 const sameDay = item.endDate ? dayKey(item.endDate) === dayKey(item.startDate) : false;
+/* 23:59 trägt die Redaktion für „open end“ ein (Silvester-Gala, BCV-Fasching).
+   „18:30 Uhr bis 23:59 Uhr“ las sich wie eine echte Sperrstunde: nur der Beginn. */
+const endZeit = item.endDate ? fmtTime.format(item.endDate) : '';
+const zeigeEndZeit = Boolean(item.endDate && sameDay && endZeit !== '23:59' && item.endDate > item.startDate);
+/* Manche Termine haben weder Beschreibung noch Plakat (Feuerwehrfest
+   Borstendorf). Statt eines leeren Absatzes ein kurzer Hinweis. */
+const hatText = hatEchtenInhalt(item.contentHtml);
+const hatTeaser = Boolean(item.teaser?.trim());
 ---
 <BaseLayout title={`${item.title} · Verwaltungsverband Wildenstein`} description={(item.teaser || "").trim().length >= 40 ? item.teaser : `${item.title}. Eine Veranstaltung im Verwaltungsverband Wildenstein, Grünhainichen und Börnichen/Erzgeb.`}>
   <VvPageHeader
@@ -39,7 +48,7 @@ const sameDay = item.endDate ? dayKey(item.endDate) === dayKey(item.startDate) :
           <VvIcon name="calendar" size={16} />
           <span>
             {fmtFull.format(item.startDate)}
-            {item.endDate && !sameDay && <> – {fmtFull.format(item.endDate)}</>}
+            {item.endDate && !sameDay && <> bis {fmtFull.format(item.endDate)}</>}
           </span>
         </li>
         {!item.allDay && fmtTime.format(item.startDate) !== '00:00' && (
@@ -47,7 +56,7 @@ const sameDay = item.endDate ? dayKey(item.endDate) === dayKey(item.startDate) :
             <VvIcon name="clock" size={16} />
             <span>
               {fmtTime.format(item.startDate)} Uhr
-              {item.endDate && sameDay && <> – {fmtTime.format(item.endDate)} Uhr</>}
+              {zeigeEndZeit && <> bis {endZeit} Uhr</>}
             </span>
           </li>
         )}
@@ -60,12 +69,21 @@ const sameDay = item.endDate ? dayKey(item.endDate) === dayKey(item.startDate) :
       </ul>
 
       {item.image && (
-        <img class="vv-event__image" src={item.image} alt="" loading="lazy" decoding="async" />
+        <img class="vv-event__image" src={item.image} alt={item.imageAlt || item.title} loading="lazy" decoding="async" />
       )}
 
-      {item.contentHtml
+      {hatText
         ? <article class="vv-prose" set:html={item.contentHtml} />
-        : <article class="vv-prose"><p>{item.teaser}</p></article>}
+        : hatTeaser
+          ? <article class="vv-prose"><p>{item.teaser}</p></article>
+          : !item.image && (
+            <p class="vv-event__hinweis">
+              Eine Beschreibung zu dieser Veranstaltung liegt noch nicht vor.
+              {item.organizer
+                ? <> Auskunft gibt der Veranstalter: {item.organizer}.</>
+                : <> Weitere Termine finden Sie im <a href="/veranstaltungen">Veranstaltungskalender</a>.</>}
+            </p>
+          )}
 
       <a href="/veranstaltungen" class="vv-event__back">
         <VvIcon name="arrow-right" size={14} class="vv-event__back-icon" />
@@ -94,6 +112,13 @@ const sameDay = item.endDate ? dayKey(item.endDate) === dayKey(item.startDate) :
     border-radius: var(--vv-radius-md);
     margin-bottom: var(--vv-space-5);
   }
+  .vv-event__hinweis {
+    color: var(--vv-gray-700);
+    padding: var(--vv-space-4) var(--vv-space-5);
+    background: var(--vv-bg-alt);
+    border-radius: var(--vv-radius-md);
+  }
+  .vv-event__hinweis a { color: var(--vv-navy-700); font-weight: 600; text-decoration: underline; }
   .vv-event__back {
     display: inline-flex; align-items: center; gap: 8px;
     margin-top: var(--vv-space-7);

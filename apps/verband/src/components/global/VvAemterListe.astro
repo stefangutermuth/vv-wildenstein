@@ -11,6 +11,7 @@
  */
 import VvIcon from '../primitives/VvIcon.astro';
 import type { HubTile } from '../../lib/cms-wordpress';
+import { telefonTeile } from '../../lib/telefon';
 
 interface Props {
   tiles: HubTile[];
@@ -73,6 +74,7 @@ function zerlegeZeiten(text?: string): { zeilen: Zeitzeile[]; hinweis?: string }
   {sortiert.map((t) => {
     const k = t.kontakt;
     const { zeilen, hinweis } = zerlegeZeiten(k?.oeffnungszeiten);
+    const telTeile = k?.telefon ? telefonTeile(k.telefon) : [];
     return (
       <article class="vv-amt">
         <a class="vv-amt__titel" href={t.href}>
@@ -82,21 +84,30 @@ function zerlegeZeiten(text?: string): { zeilen: Zeitzeile[]; hinweis?: string }
 
         <div class="vv-amt__spalten">
           <div class="vv-amt__spalte">
-            {(k?.fuehrende_person || k?.funktion) ? (
+            {/* Leere Spalten bleiben leer. Vorher stand dort ein grauer
+                Strich „—“ (Finanzverwaltung), das wirkte unfertig. */}
+            {(k?.fuehrende_person || k?.funktion) && (
               <>
                 <span class="vv-amt__wert">{k?.fuehrende_person}</span>
                 {k?.funktion && <span class="vv-amt__zusatz">{k.funktion}</span>}
               </>
-            ) : (
-              <span class="vv-amt__leer">—</span>
             )}
           </div>
 
           <div class="vv-amt__spalte">
-            {k?.telefon && (
-              <a class="vv-amt__zeile" href={`tel:${k.telefon.replace(/[^\d+]/g, '')}`}>
-                <VvIcon name="phone" size={15} />{k.telefon}
+            {/* Jede Nummer ein eigener Verweis; ein Feld mit zwei Nummern
+                ergab vorher eine unwählbare Ziffernkette. */}
+            {telTeile.length === 1 && telTeile[0].href ? (
+              <a class="vv-amt__zeile" href={telTeile[0].href}>
+                <VvIcon name="phone" size={15} />{telTeile[0].text}
               </a>
+            ) : telTeile.length > 0 && (
+              <span class="vv-amt__zeile vv-amt__zeile--text">
+                <VvIcon name="phone" size={15} />
+                <span>
+                  {telTeile.map((t) => (t.href ? <a href={t.href}>{t.text}</a> : t.nurAbstand ? ' · ' : t.text))}
+                </span>
+              </span>
             )}
             {k?.fax && (
               <span class="vv-amt__zeile vv-amt__zeile--still">
@@ -108,7 +119,13 @@ function zerlegeZeiten(text?: string): { zeilen: Zeitzeile[]; hinweis?: string }
                 <VvIcon name="mail" size={15} />{k.email}
               </a>
             )}
-            {!k?.telefon && !k?.email && <span class="vv-amt__leer">—</span>}
+            {/* Ohne Telefon und E-Mail in den Feldern: Die Ansprechpartner
+                stehen dann nur im Text der Amtsseite (Finanzverwaltung). */}
+            {!k?.telefon && !k?.email && (
+              <a class="vv-amt__zeile" href={t.href}>
+                <VvIcon name="arrow-right" size={15} />Kontakt auf der Amtsseite
+              </a>
+            )}
           </div>
 
           <div class="vv-amt__spalte vv-amt__spalte--zeiten">
@@ -124,10 +141,8 @@ function zerlegeZeiten(text?: string): { zeilen: Zeitzeile[]; hinweis?: string }
                 </dl>
                 {hinweis && <span class="vv-amt__zusatz">{hinweis}</span>}
               </>
-            ) : hinweis ? (
+            ) : hinweis && (
               <span class="vv-amt__wert vv-amt__wert--klein">{hinweis}</span>
-            ) : (
-              <span class="vv-amt__leer">—</span>
             )}
           </div>
         </div>
@@ -177,7 +192,6 @@ function zerlegeZeiten(text?: string): { zeilen: Zeitzeile[]; hinweis?: string }
   .vv-amt__wert { color: var(--vv-text); font-weight: 600; }
   .vv-amt__wert--klein { font-weight: 500; font-size: var(--vv-fs-sm); }
   .vv-amt__zusatz { color: var(--vv-text-muted); font-size: var(--vv-fs-sm); line-height: 1.4; }
-  .vv-amt__leer { color: var(--vv-text-muted); opacity: .5; }
 
   /* Telefon und E-Mail sind hier die eigentliche Handlung — 23 px Höhe
      waren zu knapp. 36 px statt 44, weil in einer Spalte mehrere davon
@@ -195,6 +209,10 @@ function zerlegeZeiten(text?: string): { zeilen: Zeitzeile[]; hinweis?: string }
   }
   .vv-amt__zeile:hover { text-decoration: underline; }
   .vv-amt__zeile--still { color: var(--vv-text-muted); font-weight: 500; }
+  /* Telefonfeld mit Zusatztext: nur die Nummern darin sind Verweise. */
+  .vv-amt__zeile--text { color: var(--vv-text); align-items: baseline; }
+  .vv-amt__zeile--text a { color: var(--vv-link); text-decoration: none; }
+  .vv-amt__zeile--text a:hover { text-decoration: underline; }
   .vv-amt__zeile :global(svg) { color: var(--vv-sky-500); flex: none; }
 
   /* Sprechzeiten: Tageskürzel und Zeit in einer schmalen Doppelspalte */

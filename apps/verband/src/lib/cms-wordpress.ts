@@ -115,6 +115,10 @@ export function baueSprungmarken(html: string): { html: string; marken: Sprungma
   const out = html.replace(
     /<h2([^>]*)>([\s\S]*?)<\/h2>/gi,
     (treffer, attr: string, inhalt: string) => {
+      /* Titel der Terminkarten (vw-events-Liste) sind keine Abschnitte: Auf
+         /leben-freizeit/veranstaltungen/ stand sonst ein Themenmenü mit allen
+         51 Terminen über der eigentlichen Liste. */
+      if (/\bvw-event-card-title\b/.test(attr)) return treffer;
       const titel = decodeEntities(inhalt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).trim();
       if (!titel) return treffer;
 
@@ -186,8 +190,9 @@ export async function fetchWordPressNews(): Promise<NewsItem[]> {
   })).map((p) => (p.slug.includes('%') ? { ...p, slug: entschaerfeSlug(p.slug) } : p));
   const postSlugs = await ensurePostSlugs();
   const downloadKarte = await ensureDownloadKarte();
+  const eventSlugs = await ensureEventSlugs();
   return posts
-    .map((p) => mapWPPostToNewsItem(p, postSlugs, downloadKarte))
+    .map((p) => mapWPPostToNewsItem(p, postSlugs, downloadKarte, eventSlugs))
     .filter((n): n is NewsItem => n !== null);
 }
 
@@ -195,6 +200,7 @@ function mapWPPostToNewsItem(
   p: WPPost,
   postSlugs: Set<string>,
   downloadKarte: Map<string, string>,
+  eventSlugs: Set<string> | null,
 ): NewsItem | null {
   const termSlugs = collectTermSlugs(p);
   const category = pickCategory(termSlugs);
@@ -203,21 +209,89 @@ function mapWPPostToNewsItem(
      Vorschaubilder in der Neuigkeitenliste zeigten auf
      http://gruenhainichen.com/…, das dort 404 liefert und auf einer
      https-Seite ohnehin blockiert wuerde. */
-  const inhalt = rewriteContentUrls(p.content?.rendered ?? '', postSlugs, downloadKarte);
+  const inhalt = rewriteContentUrls(p.content?.rendered ?? '', postSlugs, downloadKarte, eventSlugs);
   const image = pickFeaturedImage(p) ?? pickInlineImage(inhalt);
+  const titel = ergaenzeOrtsname(decodeEntities(p.title.rendered));
 
   return {
     slug: p.slug,
-    title: ergaenzeOrtsname(decodeEntities(p.title.rendered)),
+    title: titel,
     date: new Date(p.date),
     category,
     image,
+    beitragsbild: pickBeitragsbildGross(p, titel),
+    beitragsPdf: pickBeitragsPdf(p),
     excerpt: ergaenzeOrtsname(stripHtml(p.excerpt.rendered).trim()),
     featured: p.sticky ?? false,
     // Interne Detailseite statt Link auf die alte WP-Ansicht
     href: `/neuigkeiten/${p.slug}`,
-    contentHtml: inhalt,
+    /* Leerer Inhalt zaehlt als kein Inhalt: Bei Plakat-Beitraegen steht im
+       Editor oft nur "<p></p>" oder eine leere Baukasten-Huelle
+       (/neuigkeiten/kindermusical-…: section ohne Spalten). Die Detailseite
+       zeigt dann Beitragsbild, PDF oder einen Hinweis statt eines leeren
+       Kastens. */
+    contentHtml: hatEchtenInhalt(inhalt) ? inhalt : '',
   };
+}
+
+/**
+ * Steht in einem Inhalt etwas, das ein Besucher sehen kann? Text ohne
+ * Leerraum und &nbsp;, ein Bild, ein Verweis, eine Einbettung oder Tabelle.
+ */
+export function hatEchtenInhalt(html: string | undefined): boolean {
+  if (!html) return false;
+  const text = decodeEntities(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ''))
+    .replace(/\s/g, '');
+  if (text) return true;
+  return /<(img|iframe|video|audio|object|embed|table|svg|hr)\b|<a\b[^>]*\bhref=/i.test(html);
+}
+
+/** Adressen aus der Mediathek auf den aktuellen WordPress-Host bringen
+ *  (gleiche Regel wie im Fliesstext, siehe rewriteContentUrls). */
+function wpMedienUrl(url: string): string {
+  const wpHost = WP_BASE.replace(/\/wp-json.*$/, '');
+  return url.replace(
+    /^https?:\/\/(?:www\.)?(?:vv-wildenstein\.com|gruenhainichen\.com|boernichen\.de)\/wp-content/,
+    `${wpHost}/wp-content`,
+  );
+}
+
+/**
+ * Beitragsbild in grosser Fassung fuer die Detailseite. Die Kachel nimmt
+ * medium_large (768 px); auf der Detailseite oeffnet ein Klick die Lightbox,
+ * und dort soll ein Plakat lesbar sein (/neuigkeiten/achtung-betrugsgefahr/
+ * besteht nur aus diesem Bild).
+ */
+function pickBeitragsbildGross(
+  p: WPPost,
+  titel: string,
+): { klein: string; gross: string; alt: string } | undefined {
+  const kachel = pickFeaturedImage(p);
+  if (!kachel) return undefined;
+  const media = p._embedded?.['wp:featuredmedia']?.[0];
+  const sizes = media?.media_details?.sizes ?? {};
+  const gross = sizes['large']?.source_url ?? media?.source_url ?? kachel;
+  /* Anzeige nicht aus der Kachelgroesse: Fehlt medium_large, nimmt die Kachel
+     medium (240 x 300), und ein Plakat waere auf der Detailseite unlesbar. */
+  const klein = sizes['large']?.source_url ?? sizes['medium_large']?.source_url ?? gross;
+  return {
+    klein: wpMedienUrl(klein),
+    gross: wpMedienUrl(gross),
+    alt: (media?.alt_text ?? '').trim() || titel,
+  };
+}
+
+/**
+ * Beitragsbild, das in Wahrheit ein PDF ist (Plakat als PDF hochgeladen).
+ * pickFeaturedImage verwirft es zu Recht als Bild, dann fehlte aber jeder
+ * Hinweis darauf: /neuigkeiten/kindermusical-felicitas-kunterbunt-… war leer.
+ */
+function pickBeitragsPdf(p: WPPost): { url: string; titel: string } | undefined {
+  const media = p._embedded?.['wp:featuredmedia']?.[0];
+  if (!media?.source_url || media.mime_type !== 'application/pdf') return undefined;
+  // Der Medientitel ist meist der Dateiname ("18.03.26_Rückseite AB 04_26…")
+  // und sagt dem Besucher nichts; deshalb eine feste Beschriftung.
+  return { url: wpMedienUrl(media.source_url), titel: 'Aushang zu dieser Meldung' };
 }
 
 function collectTermSlugs(p: WPPost): Set<string> {
@@ -265,7 +339,39 @@ function stripHtml(html: string): string {
   // Tags entfernen, HTML-Entities dekodieren (Auszüge/Teaser zeigten sonst
   // Roh-Codes wie &#8222; / &amp;), Whitespace normalisieren.
   const text = decodeEntities(html.replace(/<[^>]*>/g, ' '));
-  return text.replace(/\s+/g, ' ').trim();
+  /* Trennlinien aus Strichen haben im Anreisser nichts verloren: Auf
+     /neuigkeiten/seite/10 begann eine Kachel mit "———————— Pressemitteilung". */
+  return text
+    .replace(/[-–—―‒_=]{3,}/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Kurzer Anreißer aus HTML: Absätze und Überschriften bleiben als Sätze
+ * getrennt, gekürzt wird an einer Wortgrenze mit „…“.
+ *
+ * Vorher stand dort stripHtml(…).slice(0, 180): Auf /veranstaltungen/ endete
+ * ein Teaser mitten im Wort („…Kirchgemeinden, Fi“), und eine Überschrift lief
+ * ohne Trennung in den Text („Märchenstunde im Holzwürmchen In der Kita…“).
+ * Jetzt: „Märchenstunde im Holzwürmchen. In der Kita…“.
+ */
+export function kuerzeTeaser(html: string | undefined, max = 180): string {
+  if (!html) return '';
+  const teile = html
+    .split(/<\/(?:h[1-6]|p|li|div|tr|blockquote)>|<br\s*\/?>/i)
+    .map((t) => stripHtml(t))
+    .filter(Boolean);
+  // Satzzeichen nur dort ergänzen, wo der Abschnitt ohne endet (Überschriften)
+  const text = teile
+    .map((t, i) => (i < teile.length - 1 && !/[.!?:;…]$/.test(t) ? `${t}.` : t))
+    .join(' ');
+  if (text.length <= max) return text;
+  let schnitt = text.slice(0, max);
+  const wortgrenze = schnitt.lastIndexOf(' ');
+  // Ein einzelnes Riesenwort (lange Adresse) lieber hart kürzen als fast alles wegwerfen
+  if (wortgrenze > max * 0.6) schnitt = schnitt.slice(0, wortgrenze);
+  return `${schnitt.replace(/[\s,;:.\-–·(]+$/, '')}…`;
 }
 
 /**
@@ -287,6 +393,48 @@ function ensurePostSlugs(): Promise<Set<string>> {
     })();
   }
   return postSlugsPromise;
+}
+
+/**
+ * Slugs der Veranstaltungen, die tatsaechlich eine Detailseite bekommen
+ * (gleiche Auswahl wie fetchWordPressEvents: nicht vorbei). Vergangene
+ * Termine werden nicht gebaut; Verweise darauf liefen ins Leere, etwa vier
+ * Stueck auf /neuigkeiten/aktiv-draussen-zeit-in-gruenhainichen-…
+ *
+ * null = unbekannt (Abruf gescheitert, Ersatzdaten im Einsatz). Dann bleiben
+ * alle Verweise unangetastet, statt gute Links zu entfernen.
+ */
+let eventSlugsPromise: Promise<Set<string> | null> | null = null;
+function ensureEventSlugs(): Promise<Set<string> | null> {
+  if (!eventSlugsPromise) {
+    eventSlugsPromise = (async () => {
+      try {
+        const now = Date.now();
+        const slugs = new Set<string>();
+        for (const ev of await ladeRohEvents()) {
+          if (!ev.start || Number.isNaN(new Date(ev.start).valueOf())) continue;
+          const startDate = new Date(ev.start);
+          const endDate = ev.end ? new Date(ev.end) : undefined;
+          /* Dieselbe Regel wie in mapVWEvent: Ein Ende vor dem Beginn ist ein
+             Eingabefehler und zählt nicht. Sonst galt ein noch gebauter Termin
+             hier schon als vorbei, und Verweise darauf wurden entfernt. */
+          const ende = terminEnde({
+            startDate,
+            endDate:
+              endDate && !Number.isNaN(endDate.valueOf()) && endDate.valueOf() > startDate.valueOf()
+                ? endDate
+                : undefined,
+            allDay: ev.all_day,
+          });
+          if (ende >= now) slugs.add(ev.slug);
+        }
+        return slugs.size ? slugs : null;
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return eventSlugsPromise;
 }
 
 /** Links auf Seiten, die wir bewusst nicht generieren → sinnvolle Ziele. */
@@ -513,6 +661,11 @@ function entferneToteBedienelemente(html: string): string {
  * Redaktionssystem zu vervollstaendigen.
  */
 export function ergaenzeOrtsname(text: string): string {
+  /* Gedankenstriche in Redaktionstexten bleiben bewusst stehen. Ein
+     automatisches Ersetzen änderte den Sinn: Aus „Montag – Freitag“ wurde
+     „Montag, Freitag“, Datumsspannen wie „28.09. – 02.10.“ verloren den
+     Strich ganz. Die Regel „keine Gedankenstriche“ gilt für Texte, die der
+     Code selbst erzeugt (siehe lib/gedankenstrich.ts). */
   if (!text || !text.includes('Börnichen')) return text;
 
   /* 1. Vorhandene Abkuerzung vereinheitlichen: Im Redaktionssystem steht
@@ -536,7 +689,12 @@ export function ergaenzeOrtsname(text: string): string {
 
   /* Im Deutschen wird der Abkuerzungspunkt am Satzende nicht verdoppelt:
      "…in Börnichen." wird zu "…in Börnichen/Erzgeb.", nicht "…Erzgeb..". */
-  return out.replace(/Erzgeb\.{2,}/g, 'Erzgeb.');
+  out = out.replace(/Erzgeb\.{2,}/g, 'Erzgeb.');
+  /* Zählt ein Text die Gemeinde und ihren gleichnamigen Ortsteil auf
+     („Börnichen/Erzgeb., Börnichen, Borstendorf …“ im Standesamt), stünde nach
+     dem Ergänzen zweimal dasselbe da. Einmal genügt. */
+  out = out.replace(/(Börnichen\/Erzgeb\.)(?:,\s*Börnichen\/Erzgeb\.)+/g, '$1');
+  return out;
 }
 
 /**
@@ -554,17 +712,584 @@ function bereinigeKontakt(roh: unknown): VvKontakt | undefined {
   if (!roh || typeof roh !== 'object') return undefined;
   const eintraege = Object.entries(roh as Record<string, unknown>)
     .filter(([, v]) => typeof v === 'string' && v.trim() !== '')
+    /* Zeilen nur aus Strichen („-------------------------“) trennten im alten
+       Kontaktblock zwei Ansprechpartner (Ordnungsamt, Standesamt). Die Karte
+       trennt die Blöcke selbst; als Text standen die Striche sichtbar da. */
+    .map(([k, v]) => [k, (v as string).replace(/^[ \t]*[-_–—=]{5,}[ \t]*(?:\r?\n|$)/gm, '').trim()])
+    .filter(([, v]) => v !== '')
     .map(([k, v]) => [k, ergaenzeOrtsname(v as string)]);
-  return eintraege.length ? (Object.fromEntries(eintraege) as VvKontakt) : undefined;
+  if (!eintraege.length) return undefined;
+  const kontakt = Object.fromEntries(eintraege) as VvKontakt;
+
+  /* Die Redaktion schreibt die E-Mail-Adresse teils mit ins Telefonfeld:
+     Bei Ferienwohnung Hempe steht im Mobil-Feld „… 0162/ 90 95 503 E-Mail
+     Adresse: WilfriedHempe@web.de“, dieselbe Adresse steht im E-Mail-Feld.
+     Die Karte zeigte sie dann zweimal. Gestrichen wird sie nur, wenn sie
+     wirklich im E-Mail-Feld steht, sonst ginge sie verloren. */
+  const adressen = [kontakt.email, kontakt.email2]
+    .filter((e): e is string => Boolean(e))
+    .map((e) => e.trim().toLowerCase());
+  for (const feld of ['telefon', 'mobil'] as const) {
+    const wert = kontakt[feld];
+    if (!wert || !wert.includes('@')) continue;
+    const ohne = wert
+      .replace(
+        /[,;]?\s*(?:E-?Mail(?:[- ]?Adresse)?\s*:?\s*)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/gi,
+        (treffer, adresse: string) => (adressen.includes(adresse.toLowerCase()) ? '' : treffer),
+      )
+      .trim();
+    if (ohne) kontakt[feld] = ohne;
+    else delete kontakt[feld];
+  }
+  return kontakt;
+}
+
+/**
+ * Download-Karten des WordPress Download Managers (WPDM) in echte Dateilinks
+ * umbauen.
+ *
+ * WPDM legt jede Datei als Karte in den Inhalt: Symbol, Titel, die Zeile
+ * „1 Datei(en) · 45.60 KB“ mit Font-Awesome-Symbolen und einen Knopf
+ * „Download“ mit href='#'. Die Adresse steht nur in data-downloadurl, das
+ * Plugin-Skript dazu gibt es hier nicht. 73 Knöpfe auf den Amtsseiten, den
+ * Kita-Formularen und /verband/rechtssachen-satzungen taten beim Klick nichts
+ * (oder sprangen an den Seitenanfang). Aus jeder Karte wird eine einzige
+ * anklickbare Zeile, die direkt auf die Datei zeigt, mit Dateiart und Größe:
+ * „Antrag auf Gewährung von Sozialhilfe · PDF · 557 KB“.
+ *
+ * Außerdem: Der Dateibaum ([wpdm_tree]) lädt seine Einträge per JavaScript
+ * nach und bleibt im statischen Bau leer. Im Hort-Profil stand deshalb
+ * „Downloads:“ über zwei leeren divs. Leerer Baum und seine Überschrift
+ * fallen weg, ebenso die leere Seitenblätterung der WPDM-Kategorielisten.
+ */
+function wpdmKartenUmbauen(
+  html: string,
+  downloadKarte: Map<string, string>,
+  wpHost: string,
+): string {
+  let out = html;
+  if (/wpdm/i.test(out)) {
+    out = out.replace(
+      /(?:<!--\s*WPDM Link Template[^>]*-->\s*)?<div class="link-template-[^"]*">((?:(?!link-template-)[\s\S])*?<a\b[^>]*\bwpdm-download-link\b[^>]*>)[\s\S]*?<\/a>\s*<\/div>\s*<\/div>\s*<\/div>\s*<\/div>/gi,
+      (karte, inhalt: string) => {
+        const knopfUrl = inhalt.match(/\bdata-downloadurl=(["'])([\s\S]*?)\1/i)?.[2] ?? '';
+        const titelHref = inhalt.match(/class=["']package-title["'][^>]*>\s*<a\b[^>]*href=(["'])([\s\S]*?)\1/i)?.[2] ?? '';
+        const id = (knopfUrl + ' ' + titelHref).match(/[?&](?:amp;)?wpdmdl=(\d+)/i)?.[1];
+        const kuerzel = (knopfUrl || titelHref).match(/\/download\/([^/?#"']+)/i)?.[1];
+        let datei = kuerzel
+          ? downloadKarte.get(decodeURIComponent(kuerzel)) ?? downloadKarte.get(kuerzel)
+          : undefined;
+        if (datei) {
+          datei = datei.replace(/^https?:\/\/(?:www\.)?vv-wildenstein\.com(?=\/wp-content)/i, wpHost);
+        } else if (id) {
+          // ?wpdmdl=ID auf der Startseite liefert die Datei direkt aus.
+          datei = `${wpHost}/?wpdmdl=${id}`;
+        } else {
+          return karte; // keine Adresse gefunden: lieber stehen lassen
+        }
+
+        const titelRoh = inhalt.match(/class=["']package-title["'][^>]*>([\s\S]*?)<\/h\d>/i)?.[1] ?? '';
+        const titel = titelRoh.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim() || 'Datei herunterladen';
+
+        // Dateiart aus der Dateiadresse, sonst aus dem Symbol (…/file-type-icons/pdf.svg)
+        const art = (
+          datei.match(/\.([a-z0-9]{2,4})(?:[?#]|$)/i)?.[1] ??
+          inhalt.match(/file-type-icons\/([a-z0-9]+)\.svg/i)?.[1] ??
+          ''
+        ).toUpperCase();
+
+        // „45.60 KB“ → „45,6 KB“, „128.29 KB“ → „128 KB“
+        const infoZeile = inhalt.match(/class=["'][^"']*\btext-muted\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? '';
+        const groesseRoh = infoZeile.match(/([\d.,]+)\s*(KB|MB|GB|B)\b/);
+        let groesse = '';
+        if (groesseRoh) {
+          const zahl = Number(groesseRoh[1].replace(/,/g, ''));
+          if (Number.isFinite(zahl)) {
+            const gerundet = zahl >= 100 ? Math.round(zahl).toString() : (Math.round(zahl * 10) / 10).toString();
+            groesse = `${gerundet.replace('.', ',')} ${groesseRoh[2]}`;
+          }
+        }
+        const anzahl = Number(infoZeile.match(/(\d+)\s*Datei\(en\)/)?.[1] ?? '1');
+        const angaben = [anzahl > 1 ? `${anzahl} Dateien` : art, groesse].filter(Boolean).join(' · ');
+
+        return (
+          `<a class="vv-datei" href="${datei}" target="_blank" rel="noopener">` +
+          (art && anzahl <= 1 ? `<span class="vv-datei__art" aria-hidden="true">${art}</span>` : '') +
+          `<span class="vv-datei__text"><span class="vv-datei__titel">${titel}</span>` +
+          (angaben ? `<span class="vv-datei__angaben">${angaben}</span>` : '') +
+          `</span></a>`
+        );
+      },
+    );
+    // Leere Seitenblätterung der Kategorielisten (/amter/soziales)
+    out = out.replace(/<ul\b[^>]*\bwpdm-pagination\b[^>]*>\s*<\/ul>/gi, '');
+  }
+  // Leerer Dateibaum samt direkt davorstehender Überschrift „Downloads:“
+  out = out.replace(
+    /(?:<p>\s*<(strong|b)>\s*Downloads?\s*:?\s*<\/\1>\s*<\/p>\s*)?<div id=["']wpdmtree["']>\s*<\/div>(?:\s*<div id=["']tree[0-9a-f]+["']>\s*<\/div>)?/gi,
+    '',
+  );
+  return out;
+}
+
+/**
+ * E-Mail-Verweise reparieren, die in WordPress ohne „mailto:" eingetragen
+ * wurden. Der Browser macht daraus einen relativen Pfad und landet auf der
+ * 404-Seite: href="info@gruenhainichener-heimatverein.de" auf
+ * /neuigkeiten/nachbestellung-ortschroniken-…, oder angehaengt an die
+ * Beitragsadresse ".../veranstaltungen/heimatfest-…/erlebnis@wendt-kuehn.de".
+ * Ausserdem: <a>adresse@…</a> ganz ohne href (verbot-von-wasserentnahmen-…)
+ * war nicht anklickbar.
+ */
+const EMAIL_RE = /^[^\s/:@?#"'<>]+@[^\s/:@?#"'<>]+\.[a-z]{2,}$/i;
+function repariereMailLinks(html: string): string {
+  let out = html.replace(/\bhref=(["'])((?:(?!\1)[\s\S])*)\1/gi, (treffer, _q: string, wert: string) => {
+    const roh = wert.trim();
+    if (!roh.includes('@') || /^mailto:/i.test(roh)) return treffer;
+    const teile = roh.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/');
+    // Absolute Adresse: Das E-Mail-Stueck muss hinter dem Host stehen, sonst
+    // waere "https://name@host.de" (Anmeldename im Link) betroffen.
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(roh) && teile.length <= 3) return treffer;
+    let letztes = teile[teile.length - 1] ?? '';
+    try { letztes = decodeURIComponent(letztes); } catch { /* bleibt roh */ }
+    return EMAIL_RE.test(letztes) ? `href="mailto:${letztes}"` : treffer;
+  });
+  out = out.replace(
+    /<a((?:\s(?:(?!\bhref=)[^>])*)?)>((?:(?!<\/a>)[\s\S])*)<\/a>/gi,
+    (treffer, attr: string, innen: string) => {
+      const text = decodeEntities(innen.replace(/<[^>]+>/g, '')).trim();
+      return EMAIL_RE.test(text) ? `<a href="mailto:${text}"${attr}>${innen}</a>` : treffer;
+    },
+  );
+  return out;
+}
+
+/**
+ * Verweise auf Veranstaltungen, die nicht (mehr) gebaut werden, entschaerfen.
+ * Vergangene Termine haben keine Detailseite; der Link fuehrte auf die
+ * 404-Seite. Der Text bleibt stehen, nur der Verweis faellt weg. War der
+ * Linktext die alte Adresse selbst ("Alle Informationen hier:
+ * https://vv-wildenstein.com/veranstaltungen/ostern-im-waldlabyrinth/"),
+ * zeigt er stattdessen auf den Veranstaltungskalender.
+ */
+function entschaerfeVeranstaltungsLinks(html: string, eventSlugs: Set<string> | null): string {
+  if (!eventSlugs) return html;
+  return html.replace(
+    /<a\b[^>]*?\bhref=(["'])\/veranstaltungen\/([^"'/?#]+)\/?(?:[?#][^"']*)?\1[^>]*>((?:(?!<\/a>)[\s\S])*)<\/a>/gi,
+    (treffer, _q: string, slug: string, innen: string) => {
+      let klar = slug;
+      try { klar = decodeURIComponent(slug); } catch { /* bleibt roh */ }
+      if (eventSlugs.has(slug) || eventSlugs.has(klar)) return treffer;
+      const text = decodeEntities(innen.replace(/<[^>]+>/g, '')).trim();
+      if (!text || /^(https?:\/\/|www\.)/i.test(text)) {
+        return '<a href="/veranstaltungen">Veranstaltungskalender</a>';
+      }
+      return innen;
+    },
+  );
+}
+
+/**
+ * Trennlinien aus aneinandergereihten Strichen ("——————", "_____") zu einer
+ * echten Linie machen. Als Text brachen sie auf dem Telefon ueber mehrere
+ * Zeilen um (/neuigkeiten/pressemitteilung-zum-streik-der-bahn/, fuenf
+ * ASSKomm-Projektseiten). Ein ganzer Absatz wird zu <hr>; steht die Linie
+ * zwischen zwei Zeilenumbruechen mitten im Absatz, wird sie eine Linie im
+ * Absatz, damit die Verschachtelung der Tags heil bleibt.
+ */
+const STRICH = String.raw`(?:[-–—―‒_=]|&#821[0-3];|&[mn]dash;)`;
+function nurStriche(innen: string): boolean {
+  const text = decodeEntities(innen.replace(/<[^>]+>/g, '').replace(/&[mn]dash;/g, '—')).replace(/\s/g, '');
+  return /^[-–—―‒_=]{5,}$/.test(text);
+}
+function trennlinienAusStrichen(html: string): string {
+  let out = html.replace(
+    /<(p|h[1-6])\b[^>]*>((?:(?!<\/?\1\b)[\s\S])*?)<\/\1>/gi,
+    (treffer, _tag: string, innen: string) => (nurStriche(innen) ? '<hr>' : treffer),
+  );
+  const zeile = new RegExp(
+    String.raw`(<br\s*\/?>|<p\b[^>]*>)((?:\s|&nbsp;|${STRICH})+)(<br\s*\/?>|<\/p>)`,
+    'gi',
+  );
+  out = out.replace(zeile, (treffer, vor: string, innen: string, nach: string) => {
+    if (!nurStriche(innen)) return treffer;
+    const linie = '<span class="vv-trennlinie" role="separator"></span>';
+    return (vor.startsWith('<p') ? vor : '') + linie + (nach === '</p>' ? nach : '');
+  });
+  return out;
+}
+
+/**
+ * Leerstellen aus dem alten Editor entfernen: <p>&nbsp;</p>, leere
+ * Ueberschriften (<h5></h5> in 50 Neuigkeiten) und Word-Reste wie
+ * <!--StartFragment-->. Am Anfang eines Beitrags erzeugten sie eine
+ * sichtbare Luecke (/neuigkeiten/ostern-im-waldlabyrinth-…), mitten im Text
+ * doppelte Abstaende. Nur Elemente, in denen nichts als Leerraum, <br> oder
+ * leere Auszeichnungen steht. Unsere eigenen Marken (<!--vv-…-->) bleiben.
+ */
+const LEER_INNEN =
+  /^(?:\s|&nbsp;|&#160;|<br\s*\/?>|<(?:strong|b|em|i|u|span)\b[^>]*>|<\/(?:strong|b|em|i|u|span)>)*$/i;
+function entferneLeerstellen(html: string): string {
+  let out = html.replace(/<!--(?!vv-)[\s\S]*?-->/g, '');
+  out = out.replace(/<(p|h[1-6])\b[^>]*>((?:(?!<\/?\1\b)[\s\S])*?)<\/\1>/gi, (treffer, _t: string, innen: string) =>
+    LEER_INNEN.test(innen) ? '' : treffer,
+  );
+  // Zeilenumbrueche am Absatzrand und lange Ketten davon
+  out = out.replace(/(<p\b[^>]*>)(?:\s*<br\s*\/?>)+\s*/gi, '$1');
+  out = out.replace(/(?:\s*<br\s*\/?>)+\s*<\/p>/gi, '</p>');
+  out = out.replace(/(?:<br\s*\/?>\s*){3,}/gi, '<br /><br />');
+  return out;
+}
+
+/**
+ * Zeitzeilen der Terminkarten, die das vw-events-Plugin in Seiten schreibt
+ * (<p class="vw-event-card-when">, z. B. /leben-freizeit/veranstaltungen/).
+ *  - „11:00 · – 13. Dezember“: Bei mehrtägigen Terminen stand ein „ · “ vor
+ *    dem Bis-Strich. Wird zu „11:00 bis 13. Dezember“.
+ *  - „19:00–23:59“: 23:59 ist in WordPress der Platzhalter für „open end“,
+ *    keine echte Endzeit. Es bleibt „19:00“.
+ *  - „19:00–15:06“ am selben Tag: Ende vor Beginn ist ein Eingabefehler,
+ *    angezeigt wird nur der Beginn.
+ */
+function bereinigeTerminZeilen(html: string): string {
+  if (!html.includes('vw-event-card-when')) return html;
+  return html.replace(
+    /(<p\b[^>]*\bvw-event-card-when\b[^>]*>)([\s\S]*?)(<\/p>)/gi,
+    (_t, auf: string, innen: string, zu: string) => {
+      let text = innen
+        .replace(/&#8211;|&ndash;/g, '–')
+        .replace(/(?:\s|&nbsp;)*·(?:\s|&nbsp;)*[–—-](?:\s|&nbsp;)*/g, ' bis ')
+        .replace(/(\d{1,2}):(\d{2})\s*[–—-]\s*(\d{1,2}):(\d{2})/g, (t, h1, m1, h2, m2) => {
+          const beginn = Number(h1) * 60 + Number(m1);
+          const ende = Number(h2) * 60 + Number(m2);
+          if (ende === 23 * 60 + 59 || ende <= beginn) return `${h1}:${m1}`;
+          // Uhrzeitspanne mit Bis-Strich ohne Leerzeichen: „14:00–18:00“
+          return `${h1}:${m1}–${h2}:${m2}`;
+        });
+      /* Übrige Striche mit Leerraum stehen zwischen zwei Daten
+         („1. Januar 2027 17:00 – 3. Januar 2027 15:00“): dort „bis“. */
+      text = text.replace(/\s+[–—]\s+/g, ' bis ');
+      return auf + text + zu;
+    },
+  );
+}
+
+/**
+ * Gerenderte Impreza-Beitragslisten (<div class="w-grid us_post_list …">) in
+ * dieselbe Liste umbauen, die auch die aufgelösten Kurzcodes bekommen
+ * (vv-beitragsliste, siehe baueBeitragsliste).
+ *
+ * Im Rohzustand stand auf /sperrungen das Datum ohne Jahr („7 Okt. um 11:24
+ * Uhr“, das Jahr nur im Tooltip), und zweimal „Vollsperrung Oswald-Wagner-Str.
+ * Grünhainichen“ untereinander sah aus wie eine Dopplung. Das Jahr kommt jetzt
+ * aus dem datetime-Attribut („07. Oktober 2026“).
+ *
+ * Meldungen, deren Titel ein Enddatum trägt, das vorbei ist („Verlängerung der
+ * Vollsperrung … bis 09.10.2026“), rücken in einen zugeklappten Abschnitt
+ * „Beendet“. Sie bleiben erreichbar, stehen aber nicht mehr zwischen den
+ * aktuellen Sperrungen. Erkennt der Leser keinen Beitrag, bleibt der Block
+ * unverändert.
+ */
+function wandleBeitragsraster(html: string): string {
+  if (!/\bus_post_list\b/.test(html)) return html;
+  const fmt = new Intl.DateTimeFormat('de-DE', {
+    day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Europe/Berlin',
+  });
+  const heute = new Date();
+  heute.setHours(0, 0, 0, 0);
+  let out = html;
+  let von = 0;
+  for (let schutz = 0; schutz < 20; schutz++) {
+    const start = /<div\b[^>]*class="[^"]*\bus_post_list\b[^"]*"[^>]*>/i.exec(out.slice(von));
+    if (!start) break;
+    const anfang = von + start.index;
+    const ende = divEnde(out, anfang);
+    if (ende === -1) break;
+    const block = out.slice(anfang, ende);
+    const eintraege: string[] = [];
+    const beendet: string[] = [];
+    for (const m of block.matchAll(/<article\b[^>]*\bw-grid-item\b[\s\S]*?<\/article>/gi)) {
+      const art = m[0];
+      const titelHtml = art.match(/<(h\d|div)\b[^>]*\bpost_title\b[^>]*>([\s\S]*?)<\/\1>/i)?.[2] ?? '';
+      const href = titelHtml.match(/<a\b[^>]*\bhref="([^"]+)"/i)?.[1];
+      // Dekodiert und neu maskiert: Mit „&#8220; – “ als Entity erkannte die
+      // Gedankenstrich-Regel den Strich hinter dem Anführungszeichen nicht.
+      const titel = decodeEntities(titelHtml.replace(/<[^>]*>/g, ''))
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;');
+      if (!href || !titel) continue;
+      const iso = art.match(/<time\b[^>]*\bdatetime="([^"]+)"/i)?.[1] ?? '';
+      const datum = iso && !Number.isNaN(Date.parse(iso)) ? fmt.format(new Date(iso)) : '';
+      const auszugHtml = art.match(/<div\b[^>]*\bpost_content\b[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? '';
+      const auszug = kuerzeTeaser(auszugHtml);
+      const zeile =
+        `<li><a href="${href}">` +
+        (datum ? `<time datetime="${iso.slice(0, 10)}">${datum}</time>` : '') +
+        `<strong>${titel}</strong>` +
+        (auszug ? `<span>${auszug}</span>` : '') +
+        `</a></li>`;
+      /* „… bis 09.10.2026“ im Titel: Ist der Tag vorbei, ist die Meldung erledigt. */
+      const bis = titel.match(/\bbis\s+(?:zum\s+)?(\d{1,2})\.(\d{1,2})\.(\d{4})\b/i);
+      const vorbei = bis ? new Date(Number(bis[3]), Number(bis[2]) - 1, Number(bis[1])) < heute : false;
+      (vorbei ? beendet : eintraege).push(zeile);
+    }
+    if (eintraege.length + beendet.length === 0) {
+      von = ende;
+      continue;
+    }
+    const liste =
+      (eintraege.length ? `<ul class="vv-beitragsliste">${eintraege.join('')}</ul>` : '') +
+      (beendet.length
+        ? `<details class="vv-aufklapp vv-beitragsliste-beendet"${eintraege.length ? '' : ' open'}>` +
+          `<summary>Beendet (${beendet.length})</summary><div class="vv-aufklapp__inhalt">` +
+          `<ul class="vv-beitragsliste">${beendet.join('')}</ul></div></details>`
+        : '');
+    out = out.slice(0, anfang) + liste + out.slice(ende);
+    von = anfang + liste.length;
+  }
+  return out;
+}
+
+/**
+ * Logo-Reihe über Namens-Reihe zusammenführen.
+ *
+ * Impreza-Seiten setzen Logos und Beschriftungen oft in zwei getrennte Reihen
+ * mit gleich vielen Spalten: oben vier Wappen, darunter vier Spalten mit
+ * „Ortsfeuerwehr …“ und einem Knopf „Website“ (/verband/feuerwehren). Auf dem
+ * Telefon stapelten sich erst alle Logos, dann alle Namen, und welches Wappen
+ * zu welcher Wehr gehört, war nicht mehr zu erkennen. Jetzt steht jedes Logo
+ * in der Spalte seines Namens.
+ *
+ * Bedingung: Die obere Reihe besteht nur aus Spalten mit Bild und ohne Text,
+ * die untere hat genauso viele Spalten, jede mit Text. Sonst bleibt alles.
+ * Nebenbei bekommen gleichlautende Knöpfe („Website“) den Namen der Spalte als
+ * Vorlesetext, damit sie unterscheidbar sind.
+ */
+function spaltenEiner(reihe: string): Array<{ start: number; ende: number }> {
+  const spalten: Array<{ start: number; ende: number }> = [];
+  const auf = /<div\b[^>]*\bvc_col-(?:sm|md|lg|xs)-\d+\b[^>]*>/gi;
+  // Erst hinter dem öffnenden Tag der Reihe suchen, sonst träfe es sie selbst
+  auf.lastIndex = (reihe.match(/^<div\b[^>]*>/)?.[0].length ?? 0);
+  let m: RegExpExecArray | null;
+  while ((m = auf.exec(reihe)) !== null) {
+    const ende = divEnde(reihe, m.index);
+    if (ende === -1) return [];
+    spalten.push({ start: m.index, ende });
+    auf.lastIndex = ende;
+  }
+  return spalten;
+}
+function fuehreLogoReihenZusammen(html: string): string {
+  if (!/\bvc_row\b/.test(html) || !/<img\b/i.test(html)) return html;
+  const reihen: Array<{ start: number; ende: number }> = [];
+  const auf = /<div\b[^>]*class="[^"]*\bvc_row\b[^"]*"[^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = auf.exec(html)) !== null) {
+    const ende = divEnde(html, m.index);
+    if (ende === -1) return html;
+    reihen.push({ start: m.index, ende });
+    auf.lastIndex = ende; // verschachtelte Reihen gehören zu ihrer äußeren
+  }
+  const textVon = (s: string) => decodeEntities(s.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+  // Von hinten nach vorn, damit die Positionen davor gültig bleiben
+  let out = html;
+  for (let i = reihen.length - 2; i >= 0; i--) {
+    const a = reihen[i];
+    const b = reihen[i + 1];
+    // Zwischen den Reihen nur Tags (Ende der einen Section, Anfang der nächsten)
+    if (textVon(out.slice(a.ende, b.start)) || /<(img|iframe|table|h\d)\b/i.test(out.slice(a.ende, b.start))) continue;
+    const reiheA = out.slice(a.start, a.ende);
+    const reiheB = out.slice(b.start, b.ende);
+    const spA = spaltenEiner(reiheA);
+    const spB = spaltenEiner(reiheB);
+    if (spA.length < 2 || spA.length !== spB.length) continue;
+    const logos = spA.map((s) => reiheA.slice(s.start, s.ende));
+    if (!logos.every((s) => /<img\b/i.test(s) && !textVon(s))) continue;
+    const namen = spB.map((s) => reiheB.slice(s.start, s.ende));
+    if (!namen.every((s) => textVon(s))) continue;
+    const neu = namen.map((spalte, k) => {
+      const auf2 = spalte.match(/^<div\b[^>]*>/)?.[0] ?? '';
+      // Inhalt der Logo-Spalte ohne deren eigenes Rahmen-div
+      const logoInnen = logos[k].slice((logos[k].match(/^<div\b[^>]*>/)?.[0] ?? '').length, -'</div>'.length);
+      // Wie im sichtbaren Text: „Ortsfeuerwehr Börnichen/Erzgeb.“
+      const name = ergaenzeOrtsname(textVon(spalte.match(/<h\d\b[^>]*>([\s\S]*?)<\/h\d>/i)?.[1] ?? ''));
+      let rest = spalte.slice(auf2.length);
+      if (name) {
+        rest = rest.replace(
+          /<a\b(?![^>]*\baria-label=)([^>]*\bw-btn\b[^>]*)>([\s\S]*?)<\/a>/gi,
+          (_t, attr: string, innen: string) =>
+            `<a aria-label="${textVon(innen)} ${name.replace(/"/g, '&quot;')}"${attr}>${innen}</a>`,
+        );
+      }
+      return auf2 + logoInnen + rest;
+    });
+    let neueReiheB = reiheB;
+    for (let k = spB.length - 1; k >= 0; k--) {
+      neueReiheB = neueReiheB.slice(0, spB[k].start) + neu[k] + neueReiheB.slice(spB[k].ende);
+    }
+    out = out.slice(0, a.start) + out.slice(a.ende, b.start) + neueReiheB + out.slice(b.ende);
+  }
+  return out;
+}
+
+/**
+ * Reste aus dem alten Baukasten, die ohne dessen Gestaltung falsch aussehen.
+ *
+ *  - Weiße Schrift (style="color: #ffffff"): Sie stand auf einem dunklen
+ *    Hintergrund, den das Theme über us_custom_*-Klassen lieferte. Den gibt es
+ *    hier nicht mehr, auf /ortsteil-gruenhainichen stand der Kontakt weiß auf
+ *    Weiß. Bleibt nur, wo dasselbe style-Attribut selbst einen Hintergrund setzt.
+ *  - Initiale <span class="first-letter">W</span>illkommen: Im Seitentext egal,
+ *    in der Kurzbeschreibung stand daraus „W illkommen“ (Waldhof).
+ *  - Pfeile aus Strich und Spitze („—>“ vor „Hier geht es direkt zur Website“,
+ *    Gasthof Oehme, Waldhof) werden zu „→“. Der Gedankenstrich darin wäre
+ *    sonst zum Komma geworden.
+ *  - Baustellen-Hinweise ohne Inhalt („Die Seite befindet sich im Aufbau.
+ *    Weitere Informationen folgen.“, Bauamt, Hauptamt, Bauen/Wohnen) fallen
+ *    weg, aber nur, wenn das Element aus nichts anderem besteht. Ein bloßes
+ *    „Informationen folgen“ bleibt: In der Datenschutzerklärung markiert es
+ *    eine fehlende Pflichtangabe, das soll sichtbar bleiben.
+ *  - Fließtext, der als h5/h6 ausgezeichnet ist („Bei Fragen zum Bauen bzw.
+ *    Wohnen wenden Sie sich gern an …“), wird ein Absatz. Als Fließtext gilt:
+ *    lang, ein Satz mit Ausrufe- oder Fragezeichen, ein Satz aus mindestens
+ *    fünf Wörtern mit Punkt, oder ein Verweis darin. Kurze Zwischentitel wie
+ *    „Gemeinde Börnichen/Erzgeb.:“ bleiben Überschriften.
+ *  - Überschriften, auf die direkt eine weitere folgt, bleiben dagegen
+ *    stehen: In Terminen und Neuigkeiten sind gestapelte Überschriften oft
+ *    der Text selbst („Advent in der Mäuseburg“, „Beginn 15:00 Uhr“).
+ *  - Überschriften direkt über dem Formular-Ersatz („Bitte ausfüllen“) passen
+ *    nicht mehr zu einem Hinweis und fallen weg.
+ *  - Eine Linie ganz am Ende hat nichts mehr zu trennen.
+ */
+const BAUSTELLE_RE =
+  /^(?:(?:die|diese)\s+seite\s+(?:befindet\s+sich|ist)\s+(?:noch\s+)?im\s+aufbau[.!]?\s*|(?:weitere\s+informationen|informationen\s+hierzu)\s+folgen[.!]?\s*)+$/i;
+function raeumeAltinhaltAuf(html: string, istSeite = false): string {
+  let out = html;
+
+  out = out.replace(/\bstyle="([^"]*)"/gi, (treffer, stil: string) => {
+    if (/background/i.test(stil)) return treffer;
+    const ohne = stil
+      .replace(/(?:^|;)\s*color\s*:\s*(?:#fff(?:fff)?|white|rgba?\(\s*255\s*,\s*255\s*,\s*255\s*(?:,\s*1(?:\.0+)?\s*)?\))\s*(?:!important\s*)?(?=;|$)/gi, '')
+      .replace(/^\s*;\s*/, '')
+      .trim();
+    if (ohne === stil.trim()) return treffer;
+    return ohne ? `style="${ohne}"` : '';
+  });
+
+  out = out.replace(/<span\b[^>]*\bclass="first-letter"[^>]*>([^<]*)<\/span>/gi, '$1');
+
+  // Pfeil: Strich (auch als Entity) unmittelbar vor der Spitze
+  out = out.replace(/(?:&#821[12];|&[mn]dash;|[–—]|-{1,2})(?:\s|&nbsp;)?&gt;(\s|&nbsp;)?/g, '→ ');
+
+  // Aufbau-Hinweise, auch kursiv ausgezeichnet
+  out = out.replace(/<(p|h[1-6])\b[^>]*>((?:(?!<\/?\1\b)[\s\S])*?)<\/\1>/gi, (treffer, _t: string, innen: string) => {
+    const text = decodeEntities(innen.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+    return text && BAUSTELLE_RE.test(text) ? '' : treffer;
+  });
+
+  /* Nur auf Seiten und Einträgen (Ämter, Profile, Tourismus): In Neuigkeiten
+     und Terminen sind h5/h6 oft gewollte Hervorhebung („Beginn 15 Uhr!“). */
+  if (istSeite) out = out.replace(/<(h[56])\b([^>]*)>([\s\S]*?)<\/\1>/gi, (treffer, _tag: string, attr: string, innen: string) => {
+    const text = decodeEntities(innen.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const woerter = text.split(' ').filter(Boolean).length;
+    const fliesstext =
+      text.length > 70 ||
+      /<a\b/i.test(innen) ||
+      (/[!?]$/.test(text) && woerter >= 2) ||
+      (/\.$/.test(text) && woerter >= 5);
+    return fliesstext ? `<p${attr}>${innen}</p>` : treffer;
+  });
+
+  /* Dazwischen erlaubt: nur Rahmen-Tags und Leerraum, keine Kommentare (dort
+     stehen unsere Kachel-Marken), keine Bilder. */
+  const ZWISCHEN = String.raw`(?:\s|&nbsp;|<\/?(?:div|section|p|span|br|strong|em|b|i)\b[^>]*>)*`;
+
+  out = out.replace(
+    new RegExp(String.raw`<h[1-6]\b[^>]*>(?:(?!<\/h)[\s\S])*<\/h[1-6]>(${ZWISCHEN})(?=<p class="vv-hinweis vv-formersatz")`, 'gi'),
+    '$1',
+  );
+
+  out = out.replace(/<hr\b[^>]*>((?:\s|<\/(?:div|section|p)>)*)$/i, '$1');
+  return out;
+}
+
+/**
+ * E-Mail-Adressen, die nur als Text im Inhalt stehen, anklickbar machen.
+ * Auf /veranstaltung-einreichen stand „Senden Sie uns gern eine E-Mail an:
+ * info@wildenstein.ws“ ohne Verweis. Text in bestehenden Verweisen bleibt
+ * unberührt, ebenso alles in Attributen.
+ */
+function verlinkeMailadressen(html: string): string {
+  if (!html.includes('@')) return html;
+  let inLink = 0;
+  return html.replace(/(<[^>]*>)|([^<]+)/g, (_t, tag?: string, text?: string) => {
+    if (tag) {
+      if (/^<a\b/i.test(tag)) inLink++;
+      else if (/^<\/a>/i.test(tag)) inLink = Math.max(0, inLink - 1);
+      return tag;
+    }
+    if (inLink || !text || !text.includes('@')) return text ?? '';
+    return text.replace(
+      /(^|[\s(:;,])([\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,})(?=$|[\s).,;:!?])/gi,
+      (_m, davor: string, adresse: string) => `${davor}<a href="mailto:${adresse}">${adresse}</a>`,
+    );
+  });
+}
+
+/**
+ * Formular des Veranstaltungs-Plugins (vw-events) ersetzen.
+ *
+ * Auf /veranstaltung-einreichen stand das Formular als bloßes Markup: ohne
+ * Ziel, ohne das Plugin-Skript, ohne das Turnstile-Skript. Abschicken tat
+ * nichts, und der Knopf „Jetzt einreichen“ auf /leben-freizeit/veranstaltungen
+ * führte genau dorthin. Statt eines Formulars, das Angaben verschluckt, ein
+ * Weg, der funktioniert: eine E-Mail mit vorbereitetem Betreff und denselben
+ * Angaben, die das Formular abfragte.
+ */
+const MAIL_VERBAND = 'info@wildenstein.ws';
+function ersetzeVeranstaltungsformular(html: string): string {
+  if (!/<form\b[^>]*\bvw-events-form\b/i.test(html)) return html;
+  const vorlage = [
+    'Titel der Veranstaltung:',
+    'Beschreibung:',
+    'Beginn (Datum, Uhrzeit):',
+    'Ende (Datum, Uhrzeit):',
+    'Ort und Adresse:',
+    'Ortsteil (Börnichen/Erzgeb., Borstendorf, Grünhainichen, Waldkirchen oder verbandsweit):',
+    'Veranstalter und E-Mail des Veranstalters:',
+    'Website oder Link zur Veranstaltung:',
+    'Ihr Name und Ihre E-Mail-Adresse:',
+    '',
+    'Plakat oder Bild bitte als Anhang mitschicken (JPEG, PNG oder WebP, höchstens 10 MB).',
+  ].join('\n');
+  const href =
+    `mailto:${MAIL_VERBAND}?subject=${encodeURIComponent('Veranstaltung einreichen')}` +
+    `&body=${encodeURIComponent(vorlage)}`;
+  const ersatz =
+    '<div class="vv-hinweis vv-formersatz">' +
+    '<p>Ihre Veranstaltung nehmen wir gern per E-Mail auf. Ein Klick auf den Knopf öffnet eine ' +
+    'vorbereitete Nachricht mit allen Angaben, die wir brauchen: Titel, Beschreibung, Beginn und Ende, ' +
+    'Ort, Ortsteil, Veranstalter und einen Ansprechpartner. Ein Plakat oder Bild können Sie anhängen.</p>' +
+    `<p><a class="w-btn" href="${href}">Veranstaltung per E-Mail einreichen</a></p>` +
+    `<p>Oder schreiben Sie direkt an <a href="mailto:${MAIL_VERBAND}">${MAIL_VERBAND}</a>. ` +
+    'Jede Veranstaltung wird vor der Veröffentlichung von der Verwaltung geprüft.</p>' +
+    '</div>';
+  return html.replace(/<form\b[^>]*\bvw-events-form\b[\s\S]*?<\/form>/gi, ersatz);
 }
 
 function rewriteContentUrls(
   html: string,
   postSlugs: Set<string>,
   downloadKarte: Map<string, string> = new Map(),
+  eventSlugs: Set<string> | null = null,
+  /** Seite oder Eintrag (nicht Neuigkeit/Termin): siehe raeumeAltinhaltAuf */
+  istSeite = false,
 ): string {
   const wpHost = WP_BASE.replace(/\/wp-json.*$/, '');
   let out = entferneToteBedienelemente(normalizeGalleries(html));
+  out = fuehreLogoReihenZusammen(wandleBeitragsraster(out));
   // Nicht aufgelöste WPBakery-Shortcodes, die als Roh-Text durchrutschen:
   //  - [vc_raw_html]…base64…[/vc_raw_html] / [vc_raw_js] (meist Redirect-/Script-Stubs)
   //  - verwaiste [vc_*]/[/vc_*]-Tags
@@ -583,6 +1308,13 @@ function rewriteContentUrls(
      Text ohne eine einzige Ueberschrift. Als h3 gibt es der Seite Gliederung
      und ein Themenmenue. Ein h3 mitten im Absatz schliesst dieser im Browser
      sauber ab. */
+  /* Abschnitte ohne jeden Inhalt fallen samt Titel weg. Auf dem
+     Adventskalender standen sonst „Förderverein Freibad Borstendorf“ und
+     „Grundschule Waldkirchen“ direkt untereinander, als gehörte das Programm
+     der Schule dem Förderverein. */
+  out = out.replace(/\[ultimate_exp_section\b[^\]]*\]([\s\S]*?)\[\/ultimate_exp_section\]/gi, (treffer, innen: string) =>
+    /<(img|iframe|video|table|a)\b/i.test(innen) || innen.replace(/<[^>]*>|&nbsp;|\s/g, '') ? treffer : '',
+  );
   out = out.replace(/\[ultimate_exp_section\b([^\]]*)\]/gi, (_treffer, attr: string) => {
     const roh = attr.match(/\btitle\s*=\s*(?:&#\d+;|["'„“”])([\s\S]*?)(?:&#\d+;|["'„“”])/i)?.[1] ?? '';
     const titel = decodeEntities(roh.replace(/<[^>]*>/g, '')).trim();
@@ -602,13 +1334,17 @@ function rewriteContentUrls(
   );
 
   // Contact Form 7: ohne WordPress kein Formular. Statt des Kurzcodes ein Weg,
-  // der funktioniert — dieselbe Adresse, die auch auf /wirtschaft steht.
+  // der funktioniert. Dieselbe Adresse wie in Kopf, Fuß und auf der Startseite
+  // (info@wildenstein.ws); hier stand vorher als einzige Stelle
+  // info@vv-wildenstein.com. Die Klasse vv-formersatz markiert den Ersatz für
+  // raeumeAltinhaltAuf (Überschrift „Bitte ausfüllen“ darüber fällt weg).
   out = out.replace(
     /\[contact-form-7[^\]]*\]/gi,
-    '<p class="vv-hinweis">Das Online-Formular steht hier nicht zur Verfügung. ' +
-      'Schreiben Sie uns bitte an <a href="mailto:info@vv-wildenstein.com">info@vv-wildenstein.com</a>. ' +
+    '<p class="vv-hinweis vv-formersatz">Das Online-Formular steht hier nicht zur Verfügung. ' +
+      `Schreiben Sie uns bitte an <a href="mailto:${MAIL_VERBAND}">${MAIL_VERBAND}</a>. ` +
       'Wir nehmen Ihre Angaben dann auf.</p>',
   );
+  out = ersetzeVeranstaltungsformular(out);
   // Skripte/Stylesheets aus dem WP-Inhalt: laufen im statischen Build ohne die
   // Plugin-Abhängigkeiten nicht und würden als Roh-Text auf der Seite landen
   // (z. B. der jQuery-Dateibaum des Download-Managers).
@@ -623,6 +1359,9 @@ function rewriteContentUrls(
   out = out.replace(/<noscript\b[\s\S]*?<\/noscript>/gi, '');
   // Die echte Seiten-h1 liefert der Header — h1 im WP-Body → h2 (keine doppelte h1)
   out = out.replace(/<(\/?)h1(\s|>)/gi, '<$1h2$2');
+  // Vor dem Umschreiben der Adressen: sonst wird aus ".../erlebnis@…" ein
+  // relativer Pfad, dem man die E-Mail nicht mehr so leicht ansieht.
+  out = repariereMailLinks(out);
   out = out.replace(/https?:\/\/(?:www\.)?vv-wildenstein\.com\/wp-content/g, `${wpHost}/wp-content`);
   /* Bilder und Dateien aus der aufgeloesten Multisite: Sie lagen unter
      gruenhainichen.com/wp-content/uploads/sites/2/…, liegen aber auf dem
@@ -634,9 +1373,13 @@ function rewriteContentUrls(
     /https?:\/\/(?:www\.)?(?:gruenhainichen\.com|boernichen\.de)\/wp-content/g,
     `${wpHost}/wp-content`,
   );
+  /* Einfache UND doppelte Anführungszeichen: Der Download-Manager schreibt
+     href='https://vv-wildenstein.com/download/…/' in einfachen. Auf
+     /amter/hauptamt zeigten die Dateititel deshalb weiter auf die alte
+     WordPress-Seite statt auf die Datei. */
   out = out.replace(
-    /href="https?:\/\/(?:www\.)?vv-wildenstein\.com(\/[^"]*)?"/g,
-    (match, rawPath?: string) => {
+    /href=(["'])https?:\/\/(?:www\.)?vv-wildenstein\.com(\/(?:(?!\1)[\s\S])*)?\1/g,
+    (match, _q: string, rawPath?: string) => {
       const path = rawPath ?? '/';
       // wp-content/wp-json/wp-login/wp-admin niemals relativieren
       if (/^\/wp-/.test(path)) return match;
@@ -661,8 +1404,14 @@ function rewriteContentUrls(
          — der Umweg über encodeURIComponent bringt das ausgeschriebene § in
          die Form, die entschaerfeSlug erwartet. Auf /verband/bauleitplanung
          liefen zwei von sechs Bekanntmachungen deshalb ins Leere. */
-      const alsSlug = postSlugs.has(first) ? first : entschaerfeSlug(encodeURIComponent(first));
-      if (alsSlug && postSlugs.has(alsSlug)) return `href="/neuigkeiten/${alsSlug}"`;
+      /* Steht der Pfad schon prozentkodiert im Inhalt („…-nach-%c2%a7-3-…"),
+         darf er nicht ein zweites Mal kodiert werden: Aus encodeURIComponent
+         wurde „%25c2%25a7" und daraus „…-nach-c2-a7-3-…", das es nicht gibt.
+         Deshalb alle drei Formen der Reihe nach probieren. */
+      const alsSlug = [first, entschaerfeSlug(first), entschaerfeSlug(encodeURIComponent(first))].find(
+        (s) => s && postSlugs.has(s),
+      );
+      if (alsSlug) return `href="/neuigkeiten/${alsSlug}"`;
 
       // Prozent-kodierte Pfade, die zu keiner gebauten Seite führen: absolut
       // lassen, statt auf einen Pfad zu zeigen, den es hier nicht gibt.
@@ -672,10 +1421,20 @@ function rewriteContentUrls(
   );
   /* Verweise auf Download-Seiten, die schon relativ im Inhalt stehen (ohne
      Domain) — die Regel oben greift nur bei absoluten Adressen. */
-  out = out.replace(/href="\/download\/([^"/?#]+)\/?"/gi, (match, kuerzel: string) => {
+  out = out.replace(/href=(["'])\/download\/([^"'/?#]+)\/?\1/gi, (match, _q: string, kuerzel: string) => {
     const datei = downloadKarte.get(decodeURIComponent(kuerzel)) ?? downloadKarte.get(kuerzel);
     return datei ? `href="${datei}"` : match;
   });
+
+  /* Erst nach den href-Umschreibungen: Die Dateilinks, die hier entstehen,
+     sind fertig. Ein ?wpdmdl=… auf der Startseite von vv-wildenstein.com
+     machte die Regel oben sonst zu einem relativen "/?wpdmdl=…", das auf
+     dieser Website ins Leere läuft. */
+  out = wpdmKartenUmbauen(out, downloadKarte, wpHost);
+  out = entschaerfeVeranstaltungsLinks(out, eventSlugs);
+  out = bereinigeTerminZeilen(out);
+  out = entferneLeerstellen(trennlinienAusStrichen(out));
+  out = verlinkeMailadressen(raeumeAltinhaltAuf(out, istSeite));
 
   // Zum Schluss: Erst jetzt — nach dem Entfernen von Skripten, Stylesheets
   // und Kurzcode-Resten — steht fest, welche Spalte wirklich leer ist.
@@ -888,6 +1647,9 @@ function trenneAlteSeitenleiste(html: string): { html: string; leiste?: AlteSeit
       .trim();
     const nurKontakt = istKontakt && !/<(img|table|iframe|form)\b/i.test(block) && rest.length < 700;
     if (!nurKontakt && text.length > 0) continue;
+    /* Ohne Text heißt nicht leer: Auf /verband/feuerwehren standen die vier
+       Wappen in Spalten ganz ohne Text und verschwanden hier mit. */
+    if (!istKontakt && /<(img|iframe|video|table|svg)\b/i.test(block)) continue;
     // Den ganzen Block behalten, nicht nur die Textspalten: Auf der Kita-Seite
     // stand der zweite Kontakt (Kita Wunderland) in Feldern außerhalb davon.
     if (istKontakt) kontaktHtml = (kontaktHtml ?? '') + block;
@@ -1021,6 +1783,7 @@ export async function fetchWordPressPages(): Promise<WPPageItem[]> {
   const raw = (await res.json()) as WPPageRaw[];
   const postSlugs = await ensurePostSlugs();
   const downloadKarte = await ensureDownloadKarte();
+  const eventSlugs = await ensureEventSlugs();
   const byId = new Map(raw.map((p) => [p.id, p]));
 
   function chain(p: WPPageRaw): WPPageRaw[] {
@@ -1051,7 +1814,7 @@ export async function fetchWordPressPages(): Promise<WPPageItem[]> {
         gridTiles: kachelZieleUmschreiben(stripped.tiles, postSlugs),
         gridGruppen: stripped.gruppen.map((g) => kachelZieleUmschreiben(g, postSlugs)),
         title: ergaenzeOrtsname(decodeEntities(stripHtml(p.title.rendered).trim())),
-        contentHtml: rewriteContentUrls(getrennt.html, postSlugs, downloadKarte),
+        contentHtml: rewriteContentUrls(getrennt.html, postSlugs, downloadKarte, eventSlugs, true),
         alteSeitenleiste: getrennt.leiste,
         breadcrumb: parents.slice(0, -1).map((x) => ({
           title: ergaenzeOrtsname(decodeEntities(stripHtml(x.title.rendered).trim())),
@@ -1070,12 +1833,17 @@ const CPT_SOURCES: Array<{
   restBase: string;
   pathPrefix: string;
   crumb: { title: string; path: string };
+  /** Weitere Stufen hinter crumb, z. B. die Vereinsliste unter Leben & Freizeit */
+  zwischen?: Array<{ title: string; path: string }>;
   /** Beitragsbild nur für die Kachel der Übersicht, nicht groß über dem Text. */
   ohneKopfbild?: boolean;
 }> = [
   { restBase: 'amter',     pathPrefix: 'amter',     crumb: { title: 'Verwaltung',       path: '/verwaltung' } },
   { restBase: 'tourismus', pathPrefix: 'tourismus', crumb: { title: 'Tourismus',        path: '/tourismus_uebersicht' } },
-  { restBase: 'verein',    pathPrefix: 'verein',    crumb: { title: 'Leben & Freizeit', path: '/leben-freizeit' } },
+  /* Vereine: Die Brotkrumen zeigten nur „Startseite › Leben & Freizeit“, der
+     Weg zurück zur Vereinsliste fehlte (/verein/fanfarenzug-gruenhainichen-e-v/). */
+  { restBase: 'verein',    pathPrefix: 'verein',    crumb: { title: 'Leben & Freizeit', path: '/leben-freizeit' },
+    zwischen: [{ title: 'Vereine', path: '/leben-freizeit/freizeit/vereine' }] },
   { restBase: 'profile',   pathPrefix: 'profile',   crumb: { title: 'Wirtschaft',       path: '/wirtschaft' } },
   /* Projekte waren bis November 2026 Unterseiten von /projekte. Seit dem
      Inhaltstyp „projekt" (mu-Plugin vv-projekte.php) kommen sie von hier, unter
@@ -1099,6 +1867,7 @@ async function ladeCptPages(): Promise<WPPageItem[]> {
   const out: WPPageItem[] = [];
   const postSlugs = await ensurePostSlugs();
   const downloadKarte = await ensureDownloadKarte();
+  const eventSlugs = await ensureEventSlugs();
   for (const src of CPT_SOURCES) {
     // Bis zu 2 Seiten à 100 — deckt alle aktuellen Bestände (max 60)
     for (let pageNo = 1; pageNo <= 2; pageNo++) {
@@ -1123,6 +1892,24 @@ async function ladeCptPages(): Promise<WPPageItem[]> {
         const stripped = stripUsGrids(p.content?.rendered ?? '');
         stripped.html = wandleImprezaReiter(stripped.html);
         const kontakt = bereinigeKontakt(p.vv_kontakt);
+        const contentHtml = rewriteContentUrls(stripped.html, postSlugs, downloadKarte, eventSlugs, true);
+        /* Dasselbe Foto nicht zweimal: Auf „Das historische Schachdorf
+           Borstendorf“ (-2) stand das Beitragsbild oben groß und im Text noch
+           einmal klein, bei der Grundschule oben und als einziges Bild der
+           Galerie. Verglichen wird über die Datei ohne Größenangabe
+           (-239x300, -scaled). Steht es im Text, entfällt das Kopfbild (der
+           Text hat es an seiner Stelle); in der Galerie entfällt die Kopie. */
+        let kopf = src.ohneKopfbild ? undefined : cptImage(p);
+        if (kopf) {
+          const basis = imageBaseName(kopf);
+          const imText = [...contentHtml.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/gi)].some(
+            (m) => imageBaseName(m[1]) === basis,
+          );
+          if (imText) kopf = undefined;
+        }
+        const galerie = (Array.isArray(p.vv_gallery) ? p.vv_gallery : []).filter(
+          (g) => !kopf || ![g.full, g.url].some((u) => u && imageBaseName(u) === imageBaseName(kopf!)),
+        );
         out.push({
           id: p.id,
           slug: p.slug,
@@ -1132,12 +1919,12 @@ async function ladeCptPages(): Promise<WPPageItem[]> {
           gridTiles: kachelZieleUmschreiben(stripped.tiles, postSlugs),
           gridGruppen: stripped.gruppen.map((g) => kachelZieleUmschreiben(g, postSlugs)),
           title: ergaenzeOrtsname(decodeEntities(stripHtml(p.title.rendered).trim())),
-          contentHtml: rewriteContentUrls(stripped.html, postSlugs, downloadKarte),
-          breadcrumb: [src.crumb],
+          contentHtml,
+          breadcrumb: [src.crumb, ...(src.zwischen ?? [])],
           kontakt: kontakt && Object.keys(kontakt).length ? kontakt : undefined,
-          gallery: Array.isArray(p.vv_gallery) && p.vv_gallery.length ? p.vv_gallery : undefined,
-          image: src.ohneKopfbild ? undefined : cptImage(p),
-          imageBreit: src.ohneKopfbild ? undefined : cptImageIstBreit(p),
+          gallery: galerie.length ? galerie : undefined,
+          image: kopf,
+          imageBreit: kopf ? cptImageIstBreit(p) : undefined,
         });
       }
       if (raw.length < 100) break;
@@ -1399,24 +2186,39 @@ export async function fetchWordPressStellen(
     });
 }
 
-export async function fetchWordPressEvents(): Promise<EventItem[]> {
-  const url = new URL(`${VW_EVENTS_BASE}/events`);
-  url.searchParams.set('per_page', '100');
-  const fromDate = new Date();
-  fromDate.setDate(fromDate.getDate() - 14);
-  url.searchParams.set('from', fromDate.toISOString().slice(0, 19));
+/** Rohdaten der Termine, einmal pro Build: fetchWordPressEvents und
+ *  ensureEventSlugs muessen dieselbe Liste sehen. */
+let rohEventsPromise: Promise<VWEvent[]> | null = null;
+function ladeRohEvents(): Promise<VWEvent[]> {
+  if (!rohEventsPromise) {
+    rohEventsPromise = (async () => {
+      const url = new URL(`${VW_EVENTS_BASE}/events`);
+      url.searchParams.set('per_page', '100');
+      const fromDate = new Date();
+      fromDate.setDate(fromDate.getDate() - 14);
+      url.searchParams.set('from', fromDate.toISOString().slice(0, 19));
 
-  const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
-  if (!res.ok) {
-    throw new Error(`vw-events ${res.status} ${res.statusText} (${url.pathname})`);
+      const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
+      if (!res.ok) {
+        throw new Error(`vw-events ${res.status} ${res.statusText} (${url.pathname})`);
+      }
+      return (await res.json()) as VWEvent[];
+    })();
+    // Ein Fehlschlag soll beim naechsten Aufruf neu versucht werden.
+    rohEventsPromise.catch(() => { rohEventsPromise = null; });
   }
-  const events = (await res.json()) as VWEvent[];
+  return rohEventsPromise;
+}
+
+export async function fetchWordPressEvents(): Promise<EventItem[]> {
+  const events = await ladeRohEvents();
   const postSlugs = await ensurePostSlugs();
   const downloadKarte = await ensureDownloadKarte();
+  const eventSlugs = await ensureEventSlugs();
 
   const now = new Date();
   return events
-    .map((ev) => mapVWEvent(ev, postSlugs, downloadKarte))
+    .map((ev) => mapVWEvent(ev, postSlugs, downloadKarte, eventSlugs))
     .filter((e): e is EventItem => e !== null)
     .filter((e) => terminEnde(e) >= now.valueOf())
     .sort((a, b) => a.startDate.valueOf() - b.startDate.valueOf());
@@ -1435,31 +2237,40 @@ function mapVWEvent(
   ev: VWEvent,
   postSlugs: Set<string>,
   downloadKarte: Map<string, string>,
+  eventSlugs: Set<string> | null,
 ): EventItem | null {
   if (!ev.start) return null;
   const startDate = new Date(ev.start);
   if (Number.isNaN(startDate.valueOf())) return null;
-  const endDate = ev.end ? new Date(ev.end) : undefined;
+  const endRoh = ev.end ? new Date(ev.end) : undefined;
+  /* Ein Ende, das nicht nach dem Beginn liegt, ist ein Eingabefehler in
+     WordPress: Der BCV-Fasching am 13.02.2027 stand als „19:00 Uhr bis
+     15:06 Uhr“ da. Dann lieber nur den Beginn zeigen. */
+  const endDate =
+    endRoh && !Number.isNaN(endRoh.valueOf()) && endRoh.valueOf() > startDate.valueOf() ? endRoh : undefined;
+  const title = ergaenzeOrtsname(decodeEntities(ev.title));
 
   return {
     slug: ev.slug,
-    title: ergaenzeOrtsname(decodeEntities(ev.title)),
+    title,
     startDate,
-    endDate: endDate && !Number.isNaN(endDate.valueOf()) ? endDate : undefined,
+    endDate,
     location: ergaenzeOrtsname(ev.location?.name || ev.location?.address || ''),
-    teaser: ergaenzeOrtsname(stripHtml(ev.description_html).trim().slice(0, 180)),
+    teaser: ergaenzeOrtsname(kuerzeTeaser(ev.description_html)),
     featured: false,
     image: ev.image?.url,
+    // Ohne Alternativtext in der Mediathek beschreibt der Titel das Plakat
+    imageAlt: ev.image?.url ? (ev.image.alt?.trim() || title) : undefined,
     // Interne Detailseite (gleicher Pfad wie das Original-Permalink)
     href: `/veranstaltungen/${ev.slug}`,
-    contentHtml: rewriteContentUrls(ev.description_html ?? '', postSlugs, downloadKarte),
+    contentHtml: rewriteContentUrls(ev.description_html ?? '', postSlugs, downloadKarte, eventSlugs),
     organizer: ev.organizer?.name || undefined,
     allDay: ev.all_day || undefined,
     categories: ev.category ?? [],
   };
 }
 
-function decodeEntities(html: string): string {
+export function decodeEntities(html: string): string {
   return html
     // numerische Entities generisch (deckt „ – — ‚ ' " … usw. ab)
     .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
@@ -1912,7 +2723,8 @@ async function holeKategorieBeitraege(slug: string, anzahl: number): Promise<Kat
       titel: ergaenzeOrtsname(decodeEntities(stripHtml(b.title.rendered).trim())),
       pfad: `/neuigkeiten/${entschaerfeSlug(b.slug)}`,
       datum: b.date?.slice(0, 10) ?? '',
-      auszug: decodeEntities(stripHtml(b.excerpt?.rendered ?? '').trim()).slice(0, 180),
+      // kuerzeTeaser setzt das „…“ selbst, und nur wenn wirklich gekürzt wurde
+      auszug: kuerzeTeaser(b.excerpt?.rendered ?? ''),
     }));
   } catch (err) {
     console.warn(`[verband] Beitragsliste "${slug}" nicht abrufbar:`, err);
@@ -1936,7 +2748,7 @@ function baueBeitragsliste(beitraege: KatBeitrag[]): string {
         `<li><a href="${b.pfad}">` +
         (datum ? `<time datetime="${b.datum}">${datum}</time>` : '') +
         `<strong>${b.titel}</strong>` +
-        (b.auszug ? `<span>${b.auszug}…</span>` : '') +
+        (b.auszug ? `<span>${b.auszug}</span>` : '') +
         `</a></li>`
       );
     })

@@ -83,7 +83,9 @@ export function zerlegeOeffnungszeiten(html: string): Oeffnungszeiten {
     const paar = /^(.+?)\s{2,}(.+)$/.exec(t);
     if (paar) {
       const tage = ((offen ? offen + ' ' : '') + paar[1]).trim().replace(/,\s*$/, '');
-      const zeit = paar[2].trim().replace(/\s*Uhr\s*bis\s*/i, ' – ').replace(/\s+/g, ' ');
+      // Bis-Strich ohne Leerzeichen („09:00–12:00 Uhr“): Mit Leerzeichen
+      // wäre es ein Gedankenstrich, den die Projektregel ausschließt.
+      const zeit = paar[2].trim().replace(/\s*Uhr\s*bis\s*/i, '–').replace(/\s+/g, ' ');
       if (HAT_TAG.test(tage) && IST_ZEIT.test(zeit)) {
         offen = '';
         zeiten.push({ tage, zeit });

@@ -14,12 +14,15 @@ interface Props {
   title?: string;
   description?: string;
   ogImage?: string;
+  /** Seite nicht in Suchmaschinen aufnehmen (leere oder weiterleitende Seiten) */
+  noindex?: boolean;
 }
 
 const {
   title = 'Verwaltungsverband Wildenstein',
   description = 'Offizielle Website des Verwaltungsverbands Wildenstein, der gemeinsamen Verwaltung der Gemeinden Grünhainichen und Börnichen/Erzgeb. Bürgerservice, Bekanntmachungen, Ansprechpartner.',
   ogImage = '/images/hero/verband-hero.jpg',
+  noindex = false,
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site).toString();
@@ -52,7 +55,7 @@ const year = new Date().getFullYear();
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="generator" content={Astro.generator} />
     <meta name="description" content={description} />
-    {isStaging && <meta name="robots" content="noindex,nofollow" />}
+    {isStaging ? <meta name="robots" content="noindex,nofollow" /> : noindex && <meta name="robots" content="noindex,follow" />}
     <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/svg+xml" href="/images/logos/wappen-vv.svg" />
     <link rel="apple-touch-icon" href="/images/logos/wappen-vv.svg" />
