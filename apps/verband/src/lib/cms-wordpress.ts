@@ -330,9 +330,59 @@ function pickInlineImage(html: string): string | undefined {
   const regex = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
   let m: RegExpExecArray | null;
   while ((m = regex.exec(html)) !== null) {
-    if (!isPlaceholderUrl(m[1])) return m[1];
+    // Emoji-Grafiken aus kopierten Facebook-Posts taugen nicht als Vorschaubild
+    if (!isPlaceholderUrl(m[1]) && !/fbcdn\.net\/images\/emoji/i.test(m[1])) return m[1];
   }
   return undefined;
+}
+
+/**
+ * Emojis aus kopierten Facebook-Posts als Textzeichen statt als Bild.
+ *
+ * Wer Text aus Facebook übernimmt, bringt die Emojis als <img> mit, geladen
+ * von static.xx.fbcdn.net. Jeder Besuch einer solchen Neuigkeit meldete die
+ * IP-Adresse damit an Facebook. Das Zeichen selbst steht im alt-Text oder
+ * als Unicode-Codepunkt im Dateinamen (…/1f964.png → 🥤).
+ */
+function emojisAlsText(html: string): string {
+  return html.replace(
+    /<img\b[^>]*\bsrc=["']https?:\/\/static\.xx\.fbcdn\.net\/images\/emoji\.php\/[^"']*?\/([0-9a-f_]+)\.png["'][^>]*>/gi,
+    (tag, code: string) => {
+      const alt = tag.match(/\balt=["']([^"']*)["']/i)?.[1]?.trim();
+      if (alt) return alt;
+      try {
+        return String.fromCodePoint(...code.split('_').map((h) => parseInt(h, 16)));
+      } catch {
+        return '';
+      }
+    },
+  );
+}
+
+/**
+ * YouTube-Videos erst nach Klick laden (Zwei-Klick-Lösung).
+ *
+ * Eingebettete Videos verbanden sich beim bloßen Aufruf der Seite mit
+ * YouTube, ohne Einwilligung. Jetzt steht dort ein Hinweis mit Knopf; erst
+ * der Klick lädt das Video, im erweiterten Datenschutzmodus
+ * (youtube-nocookie.com). Das Skript dazu steht im BaseLayout.
+ */
+function youtubeZweiKlick(html: string): string {
+  return html.replace(
+    /<iframe\b[^>]*\bsrc=["']https?:\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]{6,})[^"']*["'][^>]*>\s*<\/iframe>/gi,
+    (tag, id: string) => {
+      const titel = (tag.match(/\btitle=["']([^"']*)["']/i)?.[1] ?? '').replace(/^YouTube video player$/i, '').trim();
+      const sicher = titel.replace(/"/g, '&quot;');
+      return (
+        `<div class="vv-video" data-video-id="${id}" data-titel="${sicher}">` +
+        `<p class="vv-video__titel">${titel || 'Video'}</p>` +
+        `<button type="button" class="vv-video__knopf">Video von YouTube laden</button>` +
+        `<p class="vv-video__hinweis">Erst mit dem Klick wird eine Verbindung zu YouTube (Google) hergestellt. ` +
+        `Dabei erfährt YouTube Ihre IP-Adresse. Mehr dazu in der <a href="/datenschutzerklaerung/">Datenschutzerklärung</a>.</p>` +
+        `</div>`
+      );
+    },
+  );
 }
 
 function stripHtml(html: string): string {
@@ -1438,6 +1488,7 @@ function rewriteContentUrls(
   out = bereinigeTerminZeilen(out);
   out = entferneLeerstellen(trennlinienAusStrichen(out));
   out = verlinkeMailadressen(raeumeAltinhaltAuf(out, istSeite));
+  out = youtubeZweiKlick(emojisAlsText(out));
 
   // Zum Schluss: Erst jetzt — nach dem Entfernen von Skripten, Stylesheets
   // und Kurzcode-Resten — steht fest, welche Spalte wirklich leer ist.

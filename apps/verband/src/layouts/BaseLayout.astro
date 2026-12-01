@@ -118,11 +118,66 @@ const year = new Date().getFullYear();
         reveals.forEach((el) => el.classList.add('is-visible'));
       }
     </script>
+
+    <script>
+      /* Zwei-Klick-Videos (youtubeZweiKlick in cms-wordpress.ts): erst der
+         Klick stellt die Verbindung zu YouTube her. */
+      document.addEventListener('click', (e) => {
+        const knopf = (e.target as HTMLElement).closest('.vv-video__knopf');
+        if (!knopf) return;
+        const box = knopf.closest<HTMLElement>('.vv-video');
+        const id = box?.dataset.videoId;
+        if (!box || !id) return;
+        const frame = document.createElement('iframe');
+        frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1`;
+        frame.title = box.dataset.titel || 'Video';
+        frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+        frame.allowFullscreen = true;
+        box.replaceChildren(frame);
+        box.classList.add('is-geladen');
+      });
+    </script>
   </body>
 </html>
 
 <style is:global>
   body { display: flex; flex-direction: column; min-height: 100vh; }
+
+  /* Zwei-Klick-Video: Platzhalter im 16:9-Format, bis jemand lädt */
+  .vv-video {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    max-width: 720px;
+    margin: var(--vv-space-5) 0;
+    padding: var(--vv-space-5);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    gap: var(--vv-space-3);
+    background: var(--vv-navy-800);
+    color: var(--vv-white);
+    border-radius: var(--vv-radius-md);
+  }
+  .vv-video__titel { margin: 0; font-weight: 700; font-size: var(--vv-fs-lg); }
+  .vv-video__knopf {
+    min-height: 44px;
+    padding: 0 var(--vv-space-5);
+    border: 0;
+    border-radius: 999px;
+    background: var(--vv-white);
+    color: var(--vv-navy-800);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .vv-video__knopf:hover { background: var(--vv-sky-200); }
+  .vv-video__hinweis { margin: 0; font-size: var(--vv-fs-sm); max-width: 52ch; opacity: 0.9; }
+  .vv-video .vv-video__hinweis a,
+  .vv-prose .vv-video .vv-video__hinweis a { color: var(--vv-white); text-decoration: underline; }
+  .vv-prose .vv-video .vv-video__titel { color: var(--vv-white); }
+  .vv-video.is-geladen { padding: 0; background: #000; }
+  .vv-video.is-geladen iframe { width: 100%; height: 100%; border: 0; border-radius: inherit; }
   main { flex: 1 0 auto; }
 
   /* Partner-/Auszeichnungs-Logoreihe unter dem Footer */
