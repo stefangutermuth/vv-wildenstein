@@ -76,3 +76,30 @@ add_action( 'template_redirect', static function () {
 	wp_redirect( VV_NEUE_SEITE . $pfad, 301, 'VV cms' );
 	exit;
 }, 0 );
+
+/* WP to Buffer: Social-Media-Posts verlinken auf die neue Seite.
+   WordPress kennt seine Beiträge als cms.vv-wildenstein.com/<kürzel>/. Das
+   führt über zwei Weiterleitungen zwar ans Ziel, sähe in Facebook & Co. aber
+   nach Redaktionssystem aus. Deshalb bekommt Buffer gleich die Adresse, unter
+   der die neue Seite den Inhalt zeigt:
+     Beitrag  → vv-wildenstein.com/neuigkeiten/<kürzel>/
+     Termin   → vv-wildenstein.com/veranstaltungen/<kürzel>/
+     sonst    → derselbe Pfad unter vv-wildenstein.com */
+function vv_cms_oeffentliche_adresse( $url, $post ): string {
+	$post = get_post( $post );
+	if ( $post instanceof WP_Post ) {
+		$slug = (string) $post->post_name;
+		if ( $slug !== '' && strpos( $slug, '%' ) === false ) {
+			if ( $post->post_type === 'post' )     return VV_NEUE_SEITE . '/neuigkeiten/' . $slug . '/';
+			if ( $post->post_type === 'vw_event' ) return VV_NEUE_SEITE . '/veranstaltungen/' . $slug . '/';
+		}
+	}
+	return (string) preg_replace( '#^https?://' . preg_quote( VV_CMS_HOST, '#' ) . '#i', VV_NEUE_SEITE, (string) $url );
+}
+add_filter( 'wp_to_buffer_publish_get_permalink', static function ( $url, $post ) {
+	return vv_cms_oeffentliche_adresse( $url, $post );
+}, 10, 2 );
+// Kurzlinks (?p=123) kennt die neue Seite nicht: auch hier die volle Adresse.
+add_filter( 'wp_to_buffer_publish_get_short_permalink', static function ( $url, $post ) {
+	return vv_cms_oeffentliche_adresse( $url, $post );
+}, 10, 2 );
