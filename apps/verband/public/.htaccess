@@ -18,6 +18,27 @@ RewriteEngine On
 RewriteCond %{HTTPS} off
 RewriteRule (.*) https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
+# www. auf die Hauptadresse
+RewriteCond %{HTTP_HOST} ^www\.vv-wildenstein\.com$ [NC]
+RewriteRule (.*) https://vv-wildenstein.com/$1 [R=301,L]
+
+# === WordPress liegt seit dem Go-Live unter cms.vv-wildenstein.com =====
+# Medien, Schnittstelle und Backend wohnen nicht mehr unter der Hauptadresse.
+# In Beiträgen, Terminen und draußen verschickten Links stehen aber noch
+# tausendfach Adressen wie vv-wildenstein.com/wp-content/uploads/… — die
+# führen hier auf dieselbe Datei beim Redaktionssystem.
+RewriteRule ^(wp-content|wp-includes)/(.*)$ https://cms.vv-wildenstein.com/$1/$2 [R=301,L,NE]
+RewriteRule ^(wp-admin(?:/.*)?|wp-login\.php)$ https://cms.vv-wildenstein.com/$1 [R=301,L,NE]
+# Schnittstelle mit 307: Bei 301 würde ein Browser aus POST ein GET machen,
+# eine noch im Umlauf befindliche Meldung aus der App ginge dann verloren.
+RewriteRule ^wp-json(/.*)?$ https://cms.vv-wildenstein.com/wp-json$1 [R=307,L,NE]
+# Dateien aus dem Download-Manager (vv-wildenstein.com/?wpdmdl=1234)
+RewriteCond %{QUERY_STRING} (^|&)wpdmdl=\d+
+RewriteRule ^$ https://cms.vv-wildenstein.com/ [R=301,L,NE]
+# Alte Paketseiten des Download-Managers → Download-Übersicht der neuen Seite
+# (nicht nach cms., dort leitet die Startseiten-Sperre wieder hierher).
+RewriteRule ^download/ /downloads/ [R=301,L]
+
 # .html-Endung aus URLs entfernen (Astro generiert /pfad/index.html)
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d

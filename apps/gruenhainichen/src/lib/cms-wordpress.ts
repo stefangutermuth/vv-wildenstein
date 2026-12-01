@@ -18,7 +18,7 @@ import { cachedFetch } from './wp-cache';
 const WP_BASE =
   (import.meta.env.PUBLIC_WP_API_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_WP_API_BASE : undefined) ??
-  'https://vv-wildenstein.com/wp-json/wp/v2';
+  'https://cms.vv-wildenstein.com/wp-json/wp/v2';
 
 /**
  * Build-Time Basic-Auth (für die Media-API, die in dieser Installation
@@ -263,7 +263,7 @@ function stripHtml(html: string): string {
 const VW_EVENTS_BASE =
   (import.meta.env.PUBLIC_VW_EVENTS_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_VW_EVENTS_BASE : undefined) ??
-  'https://vv-wildenstein.com/wp-json/vw-events/v1';
+  'https://cms.vv-wildenstein.com/wp-json/vw-events/v1';
 
 interface VWEvent {
   id: number;

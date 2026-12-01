@@ -18,7 +18,7 @@ import { zerlegeOeffnungszeiten, type Zeitspanne } from './oeffnungszeiten';
 const WP_BASE =
   (import.meta.env.PUBLIC_WP_API_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_WP_API_BASE : undefined) ??
-  'https://vv-wildenstein.com/wp-json/wp/v2';
+  'https://cms.vv-wildenstein.com/wp-json/wp/v2';
 
 const WP_AUTH_USER =
   (typeof process !== 'undefined' ? process.env.WP_AUTH_USER : undefined) ??
@@ -2071,7 +2071,7 @@ export async function fetchHubSources(): Promise<HubSources> {
 const VW_EVENTS_BASE =
   (import.meta.env.PUBLIC_VW_EVENTS_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_VW_EVENTS_BASE : undefined) ??
-  'https://vv-wildenstein.com/wp-json/vw-events/v1';
+  'https://cms.vv-wildenstein.com/wp-json/vw-events/v1';
 
 interface VWEvent {
   id: number;

@@ -46,8 +46,8 @@ final class VV_Statusleiste {
 			'job'      => 'Börnichen',
 		],
 		'verband' => [
-			'label'    => 'Verband (Staging 2026)',
-			'url'      => 'https://2026.vv-wildenstein.com',
+			'label'    => 'Verband',
+			'url'      => 'https://vv-wildenstein.com',
 			'workflow' => 'deploy-verband.yml',
 			'job'      => null,
 		],

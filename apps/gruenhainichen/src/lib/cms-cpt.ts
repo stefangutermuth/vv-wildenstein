@@ -14,7 +14,7 @@ import type { Ortsteil } from './cms';
 const WP_BASE =
   (import.meta.env.PUBLIC_WP_API_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_WP_API_BASE : undefined) ??
-  'https://vv-wildenstein.com/wp-json/wp/v2';
+  'https://cms.vv-wildenstein.com/wp-json/wp/v2';
 
 const WP_AUTH_USER =
   (typeof process !== 'undefined' ? process.env.WP_AUTH_USER : undefined) ??
@@ -694,7 +694,7 @@ function mapVVWv1Room(r: VVWv1Room): RoomItem {
 const VVW_API_BASE =
   (import.meta.env.PUBLIC_VVW_API_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_VVW_API_BASE : undefined) ??
-  'https://vv-wildenstein.com/wp-json/vvw/v1';
+  'https://cms.vv-wildenstein.com/wp-json/vvw/v1';
 
 async function fetchVVWRooms(): Promise<VVWv1Room[]> {
   try {

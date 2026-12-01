@@ -6,7 +6,7 @@
 const API_BASE =
   (import.meta.env.PUBLIC_MELDER_API_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_MELDER_API_BASE : undefined) ??
-  'https://vv-wildenstein.com/wp-json/vw-melder/v1';
+  'https://cms.vv-wildenstein.com/wp-json/vw-melder/v1';
 
 export type StatusSlug = 'neu' | 'in-bearbeitung' | 'erledigt';
 
