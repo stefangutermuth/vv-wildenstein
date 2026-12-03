@@ -1996,6 +1996,8 @@ export interface HubTile {
   title: string;
   href: string;
   image?: string;
+  /** Kleine Fassung des Beitragsbilds (Logo) für Verzeichnislisten */
+  logo?: string;
   /** Kategorie-Kürzel (tourismus_kat, profilkategorie, projektkategorie) */
   kats?: string[];
   /** Anzeigenamen der Kategorien (z. B. „Handwerk") — für gruppierte Listen */
@@ -2041,6 +2043,19 @@ function cptImageIstBreit(item: WPCptEmbed): boolean {
   return b > 0 && h > 0 && b / h > 2.2;
 }
 
+/** Beitragsbild in kleiner Größe: In der Gewerbeliste steht es als Logo
+    in einem 64-px-Kasten, die große Fassung wäre dort Verschwendung. */
+function cptLogo(item: WPCptEmbed): string | undefined {
+  const media = item._embedded?.['wp:featuredmedia']?.[0];
+  if (!media || !media.source_url) return undefined;
+  if (media.mime_type && !media.mime_type.startsWith('image/')) return undefined;
+  const sizes = media.media_details?.sizes ?? {};
+  const url = sizes['medium']?.source_url ?? sizes['thumbnail']?.source_url ?? media.source_url;
+  if (isPlaceholderUrl(url)) return undefined;
+  const wpHost = WP_BASE.replace(/\/wp-json.*$/, '');
+  return url.replace(/https?:\/\/(?:www\.|cms\.)?vv-wildenstein\.com/g, wpHost);
+}
+
 function cptImage(item: WPCptEmbed): string | undefined {
   const media = item._embedded?.['wp:featuredmedia']?.[0];
   if (!media || !media.source_url) return undefined;
@@ -2084,6 +2099,7 @@ async function fetchCptTiles(
       title: ergaenzeOrtsname(decodeEntities(stripHtml(item.title.rendered).trim())),
       href: `/${pathPrefix}/${item.slug}`,
       image: cptImage(item),
+      logo: cptLogo(item),
       kats,
       katNamen: katNamen && katNamen.length ? katNamen : undefined,
       kontakt: kontakt && Object.keys(kontakt).length ? kontakt : undefined,

@@ -20,8 +20,10 @@ interface Props {
    * bis zu zehnzeilige Zeitenblock das Menü aus dem sichtbaren Bereich.
    */
   ohneBloecke?: boolean;
+  /** Logo der Firma, steht rechts oben in der Karte (Firmenprofile) */
+  logo?: string;
 }
-const { kontakt, title = 'Kontakt', ohneBloecke = false } = Astro.props;
+const { kontakt, title = 'Kontakt', ohneBloecke = false, logo } = Astro.props;
 
 // Ämter pflegen eine mehrzeilige „Anschrift", Profile/Vereine Straße + PLZ getrennt.
 const adresse = kontakt.anschrift?.trim()
@@ -53,6 +55,11 @@ const BlockTitel = hatZeilen ? 'h3' : 'h2';
 ---
 {hasAny && (
   <aside class="vv-kontakt" aria-label={hatZeilen ? title : 'Hinweise'}>
+    {logo && (
+      <figure class="vv-kontakt__logo">
+        <img src={logo} alt="" loading="eager" decoding="async" />
+      </figure>
+    )}
     {hatZeilen && <h2 class="vv-kontakt__title">{title}</h2>}
     {hatZeilen && (
     <dl class="vv-kontakt__list">
@@ -143,11 +150,31 @@ const BlockTitel = hatZeilen ? 'h3' : 'h2';
 
 <style>
   .vv-kontakt {
+    display: flow-root;
     background: var(--vv-bg-alt);
     border: 1px solid var(--vv-border-soft);
     border-radius: var(--vv-radius-lg);
     padding: var(--vv-space-5);
     margin: 0 0 var(--vv-space-6);
+  }
+  /* Logo rechts oben, die Kontaktzeilen laufen links daran vorbei. Auf dem
+     Telefon steht es über der Überschrift. */
+  .vv-kontakt__logo {
+    float: right;
+    width: 200px;
+    height: 120px;
+    margin: 0 0 var(--vv-space-4) var(--vv-space-5);
+    padding: 10px;
+    display: grid;
+    place-items: center;
+    background: var(--vv-white);
+    border: 1px solid var(--vv-border-soft);
+    border-radius: var(--vv-radius-md, 10px);
+  }
+  .vv-kontakt__logo img { width: 100%; height: 100%; object-fit: contain; }
+  .vv-kontakt__logo ~ .vv-kontakt__block { clear: both; }
+  @media (max-width: 600px) {
+    .vv-kontakt__logo { float: none; width: 100%; max-width: 260px; margin: 0 0 var(--vv-space-4); }
   }
   .vv-kontakt__title {
     margin: 0 0 var(--vv-space-4);

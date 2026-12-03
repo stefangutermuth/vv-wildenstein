@@ -336,6 +336,11 @@ if (weiterleitung) {
   );
 }
 const alteLeiste = page.alteSeitenleiste;
+/* Firmenprofile: Das Beitragsbild ist dort meist das Logo. Es steht in der
+   Kontaktkarte statt klein und mittig über ihr. */
+const profilLogo = page.path.startsWith('/profile/') && page.kontakt && page.image ? page.image : undefined;
+/* Ämter-Seiten: Kontakt immer rechts (siehe Seitenleiste unten) */
+const amtLeiste = page.path.startsWith('/amter/') && Boolean(page.kontakt);
 /* Rechte Kontaktspalte statt des Textblocks unter den Kacheln */
 const zeigeKontaktLeiste = Boolean(seitenAmt?.kontakt || alteLeiste?.kontaktHtml);
 /* Suche über den Kacheln, wo die alte Seite ein Suchfeld hatte */
@@ -555,7 +560,7 @@ const parentTitle = page.breadcrumb.length ? page.breadcrumb[page.breadcrumb.len
   <VvPageHeader title={page.title} breadcrumb={page.breadcrumb} bild={kopfBild} />
   <div class="vv-pagebody">
     <div class="vv-container">
-      {page.image && (
+      {page.image && !profilLogo && (
         <img
             class:list={['vv-pagebody__lead', { 'is-breit': page.imageBreit }]}
             src={page.image}
@@ -564,7 +569,7 @@ const parentTitle = page.breadcrumb.length ? page.breadcrumb[page.breadcrumb.len
             decoding="async"
           />
       )}
-      <div class:list={['vv-layout', { 'has-seitenleiste': zeigeSprungmenu || zeigeRathaus || zeigeKontaktLeiste }]}>
+      <div class:list={['vv-layout', { 'has-seitenleiste': zeigeSprungmenu || zeigeRathaus || zeigeKontaktLeiste || amtLeiste }]}>
         {zeigeKontaktLeiste && !zeigeRathaus && !zeigeSprungmenu ? (
           <aside class="vv-seitenleiste vv-seitenleiste--nachher">
             {seitenAmt?.kontakt ? (
@@ -594,8 +599,17 @@ const parentTitle = page.breadcrumb.length ? page.breadcrumb[page.breadcrumb.len
             {page.kontakt && <VvZeitenkarte kontakt={page.kontakt} />}
             <VvSprungmenu marken={marken} />
           </aside>
+        ) : amtLeiste && page.kontakt ? (
+          /* Alle Ämter gleich: Kontakt und Sprechzeiten rechts in der
+             Seitenleiste, auch wenn die Seite kurz ist (Wunsch der
+             Verwaltung, 03.12.2026). Vorher stand die Karte bei kurzen
+             Seiten über dem Text. */
+          <aside class="vv-seitenleiste">
+            <VvKontaktkarte kontakt={page.kontakt} ohneBloecke />
+            <VvZeitenkarte kontakt={page.kontakt} />
+          </aside>
         ) : (
-          page.kontakt && <VvKontaktkarte kontakt={page.kontakt} />
+          page.kontakt && <VvKontaktkarte kontakt={page.kontakt} logo={profilLogo} />
         )}
 
         <div class="vv-layout__inhalt">
