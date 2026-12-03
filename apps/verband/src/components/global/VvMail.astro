@@ -1,0 +1,16 @@
+---
+/* Mailadresse, die nur vor dem „@“ umbrechen darf. Vorher brach
+   „overflow-wrap: anywhere“ mitten im Wort, bis nur das „s“ von „.ws“
+   in der nächsten Zeile stand. */
+interface Props { adresse: string }
+const { adresse } = Astro.props;
+const at = adresse.indexOf('@');
+const lokal = at > 0 ? adresse.slice(0, at) : adresse;
+const domain = at > 0 ? adresse.slice(at) : '';
+---
+<span class="vv-mail"><span>{lokal}</span>{domain && <><wbr /><span>{domain}</span></>}</span>
+
+<style>
+  .vv-mail { overflow-wrap: normal; word-break: normal; }
+  .vv-mail > span { white-space: nowrap; }
+</style>

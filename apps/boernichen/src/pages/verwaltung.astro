@@ -46,7 +46,7 @@ const services: Service[] = [
       </address>
       <ul class="grh-vw__contact">
         <li><GrhIcon name="phone" size={16} /> <a href="tel:+49372941225">+49 37294 1225</a></li>
-        <li><GrhIcon name="document" size={16} /> <span>Fax: +49 37294 1619</span></li>
+        <li><GrhIcon name="mail" size={16} /> <a href="mailto:rathaus@boernichen.de">rathaus@boernichen.de</a></li>
       </ul>
     </article>
 
@@ -54,8 +54,8 @@ const services: Service[] = [
       <span class="grh-vw__icon" aria-hidden="true"><GrhIcon name="user" size={22} /></span>
       <h2 class="grh-vw__card-title">Ihre Ansprechpartner</h2>
       <ul class="grh-vw__people">
-        <li><strong>Martin Trinks</strong><span>Bürgermeister</span></li>
-        <li><strong>Kathleen Hunger</strong><span>Gemeindebüro</span></li>
+        <li><strong>Martin Trinks</strong><span>Bürgermeister</span><a href="mailto:rathaus@boernichen.de">rathaus@boernichen.de</a></li>
+        <li><strong>Kathleen Hunger</strong><span>Gemeindebüro</span><a href="mailto:verwaltung@boernichen.de">verwaltung@boernichen.de</a></li>
       </ul>
     </article>
   </div>
@@ -150,6 +150,7 @@ const services: Service[] = [
   .grh-vw__people li { display: flex; flex-direction: column; }
   .grh-vw__people strong { color: var(--grh-text-heading); font-size: var(--grh-fs-md); }
   .grh-vw__people span { color: var(--grh-text-muted); font-size: var(--grh-fs-sm); }
+  .grh-vw__people a { font-size: var(--grh-fs-sm); font-weight: 600; margin-top: 2px; width: fit-content; }
 
   /* ===== VV-Wildenstein-Band ===== */
   .grh-vw__band {

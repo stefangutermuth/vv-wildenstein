@@ -1,4 +1,5 @@
 ---
+import VvMail from './VvMail.astro';
 /**
  * Gewerbe-Übersicht als Verzeichnis, nach Branchen gruppiert.
  *
@@ -122,7 +123,7 @@ const webText = (w: string) => w.replace(/^https?:\/\//i, '').replace(/\/$/, '')
               })}
               {k?.email && (
                 <a href={`mailto:${k.email}`}>
-                  <VvIcon name="mail" size={13} />{k.email}
+                  <VvIcon name="mail" size={13} /><VvMail adresse={k.email} />
                 </a>
               )}
               {k?.website && (
