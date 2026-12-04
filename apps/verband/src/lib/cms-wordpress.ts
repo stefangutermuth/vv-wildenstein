@@ -447,9 +447,8 @@ function ensurePostSlugs(): Promise<Set<string>> {
 
 /**
  * Slugs der Veranstaltungen, die tatsaechlich eine Detailseite bekommen
- * (gleiche Auswahl wie fetchWordPressEvents: nicht vorbei). Vergangene
- * Termine werden nicht gebaut; Verweise darauf liefen ins Leere, etwa vier
- * Stueck auf /neuigkeiten/aktiv-draussen-zeit-in-gruenhainichen-…
+ * (alle geladenen Termine der letzten zwei Jahre). Ältere Termine werden
+ * nicht gebaut; Verweise darauf würden ins Leere laufen.
  *
  * null = unbekannt (Abruf gescheitert, Ersatzdaten im Einsatz). Dann bleiben
  * alle Verweise unangetastet, statt gute Links zu entfernen.
@@ -459,24 +458,12 @@ function ensureEventSlugs(): Promise<Set<string> | null> {
   if (!eventSlugsPromise) {
     eventSlugsPromise = (async () => {
       try {
-        const now = Date.now();
+        // Seit die Veranstaltungsseite auch Vergangenes zeigt, bekommt jeder
+        // geladene Termin mit gültigem Beginn eine Detailseite.
         const slugs = new Set<string>();
         for (const ev of await ladeRohEvents()) {
           if (!ev.start || Number.isNaN(new Date(ev.start).valueOf())) continue;
-          const startDate = new Date(ev.start);
-          const endDate = ev.end ? new Date(ev.end) : undefined;
-          /* Dieselbe Regel wie in mapVWEvent: Ein Ende vor dem Beginn ist ein
-             Eingabefehler und zählt nicht. Sonst galt ein noch gebauter Termin
-             hier schon als vorbei, und Verweise darauf wurden entfernt. */
-          const ende = terminEnde({
-            startDate,
-            endDate:
-              endDate && !Number.isNaN(endDate.valueOf()) && endDate.valueOf() > startDate.valueOf()
-                ? endDate
-                : undefined,
-            allDay: ev.all_day,
-          });
-          if (ende >= now) slugs.add(ev.slug);
+          slugs.add(ev.slug);
         }
         return slugs.size ? slugs : null;
       } catch {
@@ -2262,17 +2249,28 @@ let rohEventsPromise: Promise<VWEvent[]> | null = null;
 function ladeRohEvents(): Promise<VWEvent[]> {
   if (!rohEventsPromise) {
     rohEventsPromise = (async () => {
-      const url = new URL(`${VW_EVENTS_BASE}/events`);
-      url.searchParams.set('per_page', '100');
+      // Zwei Jahre zurück, damit die Veranstaltungsseite wie auf
+      // gruenhainichen.com auch vergangene Termine zeigen kann. Das Plugin
+      // liefert höchstens 100 je Seite, daher seitenweise.
       const fromDate = new Date();
-      fromDate.setDate(fromDate.getDate() - 14);
-      url.searchParams.set('from', fromDate.toISOString().slice(0, 19));
-
-      const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
-      if (!res.ok) {
-        throw new Error(`vw-events ${res.status} ${res.statusText} (${url.pathname})`);
+      fromDate.setFullYear(fromDate.getFullYear() - 2);
+      const alle: VWEvent[] = [];
+      for (let page = 1; page <= 6; page++) {
+        const url = new URL(`${VW_EVENTS_BASE}/events`);
+        url.searchParams.set('per_page', '100');
+        url.searchParams.set('from', fromDate.toISOString().slice(0, 19));
+        url.searchParams.set('page', String(page));
+        const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
+        if (!res.ok) {
+          if (page > 1) break;
+          throw new Error(`vw-events ${res.status} ${res.statusText} (${url.pathname})`);
+        }
+        const batch = (await res.json()) as VWEvent[];
+        if (!Array.isArray(batch) || batch.length === 0) break;
+        alle.push(...batch);
+        if (batch.length < 100) break;
       }
-      return (await res.json()) as VWEvent[];
+      return alle;
     })();
     // Ein Fehlschlag soll beim naechsten Aufruf neu versucht werden.
     rohEventsPromise.catch(() => { rohEventsPromise = null; });
@@ -2280,7 +2278,7 @@ function ladeRohEvents(): Promise<VWEvent[]> {
   return rohEventsPromise;
 }
 
-export async function fetchWordPressEvents(): Promise<EventItem[]> {
+export async function fetchWordPressEvents(opts: { includePast?: boolean } = {}): Promise<EventItem[]> {
   const events = await ladeRohEvents();
   const postSlugs = await ensurePostSlugs();
   const downloadKarte = await ensureDownloadKarte();
@@ -2290,8 +2288,24 @@ export async function fetchWordPressEvents(): Promise<EventItem[]> {
   return events
     .map((ev) => mapVWEvent(ev, postSlugs, downloadKarte, eventSlugs))
     .filter((e): e is EventItem => e !== null)
-    .filter((e) => terminEnde(e) >= now.valueOf())
+    .filter((e) => opts.includePast || terminEnde(e) >= now.valueOf())
     .sort((a, b) => a.startDate.valueOf() - b.startDate.valueOf());
+}
+
+/** Gemeinde bzw. Ortsteil eines Termins für den Ortsfilter: aus dem
+ *  Standort in WordPress, sonst aus Ort und Titel erraten. */
+function ermittleOrt(ev: VWEvent, text: string): string | undefined {
+  const s = new Set(ev.standort ?? []);
+  if ([...s].some((x) => x.startsWith('boernichen'))) return 'boernichen';
+  if ([...s].some((x) => x.startsWith('borstendorf'))) return 'borstendorf';
+  if ([...s].some((x) => x.startsWith('waldkirchen'))) return 'waldkirchen';
+  if (s.has('gruenhainichen')) return 'gruenhainichen';
+  const t = text.toLowerCase();
+  if (/börnichen|boernichen/.test(t)) return 'boernichen';
+  if (/borstendorf/.test(t)) return 'borstendorf';
+  if (/waldkirchen/.test(t)) return 'waldkirchen';
+  if (/grünhainichen|gruenhainichen/.test(t)) return 'gruenhainichen';
+  return undefined;
 }
 
 /** Ganztägige Termine gelten bis zum Ende ihres letzten Tages (WordPress liefert
@@ -2337,6 +2351,7 @@ function mapVWEvent(
     organizer: ev.organizer?.name || undefined,
     allDay: ev.all_day || undefined,
     categories: ev.category ?? [],
+    ort: ermittleOrt(ev, `${ev.location?.name ?? ''} ${ev.location?.address ?? ''} ${title}`),
   };
 }
 

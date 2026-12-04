@@ -100,12 +100,14 @@ export interface EventItem {
   allDay?: boolean;
   /** Slugs der Terminkategorien, z. B. „highlight“ für den Blickfang der Startseite */
   categories?: string[];
+  /** Gemeinde/Ortsteil für den Ortsfilter: boernichen, borstendorf, gruenhainichen, waldkirchen */
+  ort?: string;
 }
 
-export async function getEvents(): Promise<EventItem[]> {
+export async function getEvents(opts: { includePast?: boolean } = {}): Promise<EventItem[]> {
   if (SOURCE === 'wordpress') {
     try {
-      const items = await fetchWordPressEvents();
+      const items = await fetchWordPressEvents(opts);
       if (items.length > 0) return items;
       console.warn('[cms] vw-events lieferte 0 Events — fallback zu local');
     } catch (err) {

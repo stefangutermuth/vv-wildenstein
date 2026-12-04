@@ -1,18 +1,89 @@
 ---
+/**
+ * Veranstaltungen, aufgebaut wie auf gruenhainichen.com: Bildkarten je Monat,
+ * Suche, Filter (Kommend/Vergangen/Alle, Ort) und die Ansichten Karten,
+ * Liste und Monat.
+ */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import VvPageHeader from '../../components/global/VvPageHeader.astro';
-import VvIcon from '../../components/primitives/VvIcon.astro';
 import VvButton from '../../components/primitives/VvButton.astro';
 import { getEvents } from '../../lib/cms';
 
-const events = await getEvents();
+const events = await getEvents({ includePast: true });
 
-// Feste Zeitzone — sonst zeigt der UTC-CI-Build bei Mitternachts-/Ganztages-
-// Events den Vortag im Datums-Badge. vw-events liefert offset-behaftete Zeiten.
+// Feste Zeitzone: Der Build läuft in UTC, sonst rutschen Datum und Uhrzeit.
 const TZ = 'Europe/Berlin';
-const fmtDay = new Intl.DateTimeFormat('de-DE', { day: '2-digit', timeZone: TZ });
-const fmtMonth = new Intl.DateTimeFormat('de-DE', { month: 'short', timeZone: TZ });
-const fmtFull = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric', timeZone: TZ });
+const teile = (d: Date) => {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: TZ })
+      .formatToParts(d).map((x) => [x.type, x.value]),
+  );
+  return { y: p.year, m: p.month, d: p.day };
+};
+const heute = teile(new Date());
+const heuteKey = `${heute.y}-${heute.m}-${heute.d}`;
+
+const fmtDate  = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: 'long', year: 'numeric', timeZone: TZ });
+const fmtDay   = new Intl.DateTimeFormat('de-DE', { day: '2-digit', timeZone: TZ });
+const fmtMon   = new Intl.DateTimeFormat('de-DE', { month: 'short', timeZone: TZ });
+const fmtWeek  = new Intl.DateTimeFormat('de-DE', { weekday: 'short', timeZone: TZ });
+const fmtTime  = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+const fmtMonthYear = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric', timeZone: TZ });
+const fmtDayMonth = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', timeZone: TZ });
+const dayKey = (d: Date) => { const t = teile(d); return `${t.y}-${t.m}-${t.d}`; };
+
+const ORT_LABEL: Record<string, string> = {
+  boernichen:     'Börnichen/Erzgeb.',
+  borstendorf:    'Borstendorf',
+  gruenhainichen: 'Grünhainichen',
+  waldkirchen:    'Waldkirchen/Erzgeb.',
+};
+const ORT_REIHENFOLGE = ['gruenhainichen', 'borstendorf', 'waldkirchen', 'boernichen'];
+const orte = ORT_REIHENFOLGE.filter((o) => events.some((e) => e.ort === o));
+
+type Enriched = typeof events[number] & {
+  isPast: boolean;
+  year: string;
+  monthKey: string;
+  monthLabel: string;
+  weekday: string;
+  time: string;
+  when: string;
+  place: string;
+};
+const enriched: Enriched[] = events.map((e) => {
+  const ende = e.endDate ?? e.startDate;
+  const isPast = dayKey(ende) < heuteKey;
+  const t = teile(e.startDate);
+  const mehrtaegig = e.endDate && dayKey(e.endDate) !== dayKey(e.startDate);
+  return {
+    ...e,
+    isPast,
+    year: t.y,
+    monthKey: `${t.y}-${t.m}`,
+    monthLabel: fmtMonthYear.format(e.startDate),
+    weekday: fmtWeek.format(e.startDate),
+    // Ganztägige Termine ohne Uhrzeit, sonst stünde dort 00:00 Uhr
+    time: e.allDay ? '' : fmtTime.format(e.startDate),
+    when: [
+      `${fmtWeek.format(e.startDate).replace('.', '')}, ${fmtDayMonth.format(e.startDate)}` +
+        (mehrtaegig ? ` bis ${fmtDayMonth.format(e.endDate!)}` : ''),
+      e.allDay ? '' : `${fmtTime.format(e.startDate)} Uhr`,
+    ].filter(Boolean).join(' · '),
+    place: e.location || (e.ort ? ORT_LABEL[e.ort] : ''),
+  };
+});
+
+const upcoming = enriched.filter((e) => !e.isPast);
+
+const monthsMap = new Map<string, { key: string; label: string; events: Enriched[] }>();
+for (const e of enriched) {
+  if (!monthsMap.has(e.monthKey)) monthsMap.set(e.monthKey, { key: e.monthKey, label: e.monthLabel, events: [] });
+  monthsMap.get(e.monthKey)!.events.push(e);
+}
+const months = Array.from(monthsMap.values()).sort((a, b) => a.key.localeCompare(b.key));
+const currentMonthKey = `${heute.y}-${heute.m}`;
+const defaultMonthKey = months.find((m) => m.key >= currentMonthKey)?.key ?? months[months.length - 1]?.key ?? currentMonthKey;
 ---
 <BaseLayout
   title="Veranstaltungen · Verwaltungsverband Wildenstein"
@@ -20,80 +91,654 @@ const fmtFull = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: '2-digi
 >
   <VvPageHeader
     title="Veranstaltungen"
-    intro="Feste, Kultur und Termine aus den Gemeinden des Verwaltungsverbands. Die Einträge pflegen die Vereine und die Verwaltung."
+    intro={`Feste, Kultur und Termine aus den Gemeinden des Verwaltungsverbands. ${upcoming.length} kommende Termine, eingetragen von Vereinen und Verwaltung.`}
   >
     <VvButton href="/veranstaltung-einreichen" variant="light" icon="arrow-right">Veranstaltung eintragen</VvButton>
   </VvPageHeader>
 
-  <div class="vv-events">
+  <section class="vv-ev">
     <div class="vv-container">
-      {events.length === 0 && <p class="vv-events__empty">Aktuell sind keine kommenden Veranstaltungen eingetragen.</p>}
-      <ul class="vv-events__list">
-        {events.map((e) => (
-          <li>
-            <a href={e.href} class="vv-events__item" target={e.href.startsWith('http') ? '_blank' : undefined} rel={e.href.startsWith('http') ? 'noopener noreferrer' : undefined}>
-              <span class="vv-events__date" aria-hidden="true">
-                <strong>{fmtDay.format(e.startDate)}</strong>
-                <span>{fmtMonth.format(e.startDate)}</span>
-              </span>
-              <span class="vv-events__body">
-                <span class="vv-events__title">{e.title}</span>
-                <span class="vv-events__meta">
-                  <VvIcon name="calendar" size={13} /> {fmtFull.format(e.startDate)}
-                  {e.location && <><span class="vv-events__dot">·</span><VvIcon name="map-pin" size={13} /> {e.location}</>}
-                </span>
-                {e.teaser && <span class="vv-events__teaser">{e.teaser}</span>}
-              </span>
-              <VvIcon name="arrow-right" size={17} class="vv-events__arrow" />
-            </a>
-          </li>
+      {/* Toolbar: Suche + Filter + Ansicht */}
+      <div class="vv-ev-toolbar" role="toolbar" aria-label="Filter und Ansicht">
+        <div class="vv-ev-toolbar__search">
+          <label class="vv-ev-search" for="vv-ev-search">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="16.5" y1="16.5" x2="21" y2="21" />
+            </svg>
+            <input
+              id="vv-ev-search"
+              type="search"
+              placeholder="Suchen (Titel, Ort, Beschreibung)…"
+              autocomplete="off"
+              data-vv-ev-search
+            />
+          </label>
+        </div>
+
+        <div class="vv-ev-toolbar__filters" role="group" aria-label="Filter">
+          <div class="vv-ev-chips" data-vv-ev-filter-group="time">
+            <button type="button" class="vv-ev-chip is-active" data-vv-ev-filter="time" data-value="upcoming">Kommend</button>
+            <button type="button" class="vv-ev-chip" data-vv-ev-filter="time" data-value="past">Vergangen</button>
+            <button type="button" class="vv-ev-chip" data-vv-ev-filter="time" data-value="all">Alle</button>
+          </div>
+
+          {orte.length > 1 && (
+            <div class="vv-ev-chips" data-vv-ev-filter-group="ortsteil">
+              <button type="button" class="vv-ev-chip is-active" data-vv-ev-filter="ortsteil" data-value="all">Alle Orte</button>
+              {orte.map((o) => (
+                <button type="button" class="vv-ev-chip" data-vv-ev-filter="ortsteil" data-value={o}>{ORT_LABEL[o]}</button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div class="vv-ev-toolbar__views" role="group" aria-label="Ansicht">
+          <button type="button" class="vv-ev-view is-active" data-vv-ev-view="cards" aria-label="Kartenansicht" title="Kartenansicht">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>
+            <span>Karten</span>
+          </button>
+          <button type="button" class="vv-ev-view" data-vv-ev-view="list" aria-label="Listenansicht" title="Listenansicht">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+            <span>Liste</span>
+          </button>
+          <button type="button" class="vv-ev-view" data-vv-ev-view="month" aria-label="Monatsansicht" title="Monatsansicht">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="1"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg>
+            <span>Monat</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Card-View (default): Kacheln zeilenweise je Monat. Vorher liefen sie als
+          Spalten von oben nach unten (CSS-columns); von links nach rechts gelesen
+          sprang das Datum dadurch vom November in den Dezember und Januar. */}
+      {/* Die h2 trägt nur die Vorlesesoftware; darunter sind die Monate h3 und
+          die Kartentitel h4. */}
+      <h2 class="vv-visually-hidden">Veranstaltungen als Kacheln</h2>
+      <div class="vv-ev-cards" data-vv-ev-pane="cards">
+        {months.map((m) => (
+          <section class="vv-ev-cards__month" data-vv-ev-group>
+            <h3 class="vv-ev-cards__month-title">{m.label}</h3>
+            <div class="vv-ev-cards__grid">
+              {m.events.map((e) => (
+                <a
+                  class="vv-ev-card vv-ev-item"
+                  href={e.href}
+                  data-vv-ev-item
+                  data-past={e.isPast ? '1' : '0'}
+                  data-ortsteil={e.ort ?? ''}
+                  data-search={`${e.title} ${e.location ?? ''} ${e.teaser ?? ''}`.toLowerCase()}
+                  data-month={e.monthKey}
+                >
+                  <div class:list={['vv-ev-card__media', { 'is-empty': !e.image }]}>
+                    {e.image && <img src={e.image} alt={e.imageAlt ?? ""} loading="lazy" decoding="async" />}
+                    <div class="vv-ev-card__sheet" aria-hidden="true">
+                      <span class="vv-ev-card__sheet-day">{Number(fmtDay.format(e.startDate))}</span>
+                      <span class="vv-ev-card__sheet-mon">{fmtMon.format(e.startDate).replace('.', '')}</span>
+                    </div>
+                    {e.isPast && <span class="vv-ev-card__past-badge">Vergangen</span>}
+                  </div>
+                  <div class="vv-ev-card__body">
+                    <h4 class="vv-ev-card__title">{e.title}</h4>
+                    <p class="vv-ev-card__meta">
+                      <span class="vv-ev-card__when">{e.when}</span>
+                      {e.place && <span class="vv-ev-card__place">{e.place}</span>}
+                    </p>
+                  </div>
+                </a>
+              ))}
+            </div>
+          </section>
         ))}
-      </ul>
+        <p class="vv-ev-empty" data-vv-ev-empty hidden>Keine Veranstaltung entspricht den aktuellen Filtern.</p>
+      </div>
+
+      {/* List-View */}
+      <h2 class="vv-visually-hidden">Veranstaltungen als Liste</h2>
+      <div class="vv-ev-list" data-vv-ev-pane="list" hidden>
+        {enriched.map((e) => (
+          <a
+            class="vv-ev-row vv-ev-item"
+            href={e.href}
+            data-vv-ev-item
+            data-past={e.isPast ? '1' : '0'}
+            data-ortsteil={e.ort ?? ''}
+            data-search={`${e.title} ${e.location ?? ''} ${e.teaser ?? ''}`.toLowerCase()}
+            data-month={e.monthKey}
+          >
+            <div class="vv-ev-row__date">
+              <span class="vv-ev-row__day">{fmtDay.format(e.startDate)}</span>
+              <span class="vv-ev-row__mon">{fmtMon.format(e.startDate).replace('.', '')}</span>
+              <span class="vv-ev-row__year">{e.year}</span>
+            </div>
+            <div class="vv-ev-row__body">
+              <h3 class="vv-ev-row__title">
+                {e.title}
+                {e.isPast && <span class="vv-ev-row__past-flag">Vergangen</span>}
+              </h3>
+              <p class="vv-ev-row__meta">
+                <span>{e.weekday}, {fmtDate.format(e.startDate)}</span>
+                {e.time && <span> · {e.time} Uhr</span>}
+                {e.location && <span> · {e.location}</span>}
+              </p>
+            </div>
+            <span class="vv-ev-row__cta" aria-hidden="true">→</span>
+          </a>
+        ))}
+        <p class="vv-ev-empty" data-vv-ev-empty hidden>Keine Veranstaltung entspricht den aktuellen Filtern.</p>
+      </div>
+
+      {/* Month-View: gruppierte Monatslisten */}
+      <div class="vv-ev-month" data-vv-ev-pane="month" hidden>
+        <div class="vv-ev-month__nav" role="group" aria-label="Monat wählen">
+          {months.map((m) => (
+            <button
+              type="button"
+              class={`vv-ev-month__btn ${m.key === defaultMonthKey ? 'is-active' : ''}`}
+              data-vv-ev-month-btn={m.key}
+            >
+              {m.label}
+              <span class="vv-ev-month__count">{m.events.length}</span>
+            </button>
+          ))}
+        </div>
+        <div class="vv-ev-month__panes">
+          {months.map((m) => (
+            <section
+              class={`vv-ev-month__pane ${m.key === defaultMonthKey ? 'is-active' : ''}`}
+              data-vv-ev-month-pane={m.key}
+              hidden={m.key !== defaultMonthKey}
+            >
+              <h2 class="vv-ev-month__title">{m.label}</h2>
+              <div class="vv-ev-month__list">
+                {m.events.map((e) => (
+                  <a
+                    class="vv-ev-row vv-ev-item"
+                    href={e.href}
+                    data-vv-ev-item
+                    data-past={e.isPast ? '1' : '0'}
+                    data-ortsteil={e.ort ?? ''}
+                    data-search={`${e.title} ${e.location ?? ''} ${e.teaser ?? ''}`.toLowerCase()}
+                    data-month={e.monthKey}
+                  >
+                    <div class="vv-ev-row__date">
+                      <span class="vv-ev-row__day">{fmtDay.format(e.startDate)}</span>
+                      <span class="vv-ev-row__mon">{e.weekday}</span>
+                    </div>
+                    <div class="vv-ev-row__body">
+                      <h3 class="vv-ev-row__title">
+                        {e.title}
+                        {e.isPast && <span class="vv-ev-row__past-flag">Vergangen</span>}
+                      </h3>
+                      <p class="vv-ev-row__meta">
+                        {e.time && <span>{e.time} Uhr</span>}
+                        {e.location && <span> · {e.location}</span>}
+                      </p>
+                    </div>
+                    <span class="vv-ev-row__cta" aria-hidden="true">→</span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
     </div>
-  </div>
+  </section>
 </BaseLayout>
 
 <style>
-  .vv-events { padding-block: var(--vv-space-7) var(--vv-space-9); background: var(--vv-bg-alt); }
-  .vv-events .vv-container { max-width: 980px; }
-  .vv-events__empty { color: var(--vv-text-muted); font-style: italic; }
-  .vv-events__list { display: flex; flex-direction: column; gap: var(--vv-space-3); }
+  .vv-ev {
+    padding: var(--vv-space-6) 0 var(--vv-space-9);
+    background: var(--vv-bg-alt);
+  }
 
-  .vv-events__item {
+  /* === Toolbar =========================================================== */
+  .vv-ev-toolbar {
     display: grid;
-    grid-template-columns: auto 1fr auto;
-    gap: var(--vv-space-5);
-    align-items: center;
-    padding: var(--vv-space-4) var(--vv-space-5);
+    grid-template-columns: 1fr;
+    gap: var(--vv-space-4);
+    margin-bottom: var(--vv-space-6);
+    padding: var(--vv-space-4);
     background: var(--vv-white);
     border: 1px solid var(--vv-border-soft);
     border-radius: var(--vv-radius-md);
-    box-shadow: var(--vv-shadow-sm);
+  }
+  @media (min-width: 900px) {
+    .vv-ev-toolbar {
+      grid-template-columns: 320px 1fr auto;
+      align-items: start;
+    }
+  }
+  .vv-ev-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--vv-bg-alt);
+    border: 1px solid var(--vv-border-soft);
+    border-radius: var(--vv-radius-pill);
+    color: var(--vv-text);
+  }
+  .vv-ev-search:focus-within {
+    border-color: var(--vv-sky-500);
+    box-shadow: 0 0 0 3px rgba(56,152,216,0.2);
+  }
+  .vv-ev-search input {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: var(--vv-navy-800);
+    outline: none;
+    min-width: 0;
+  }
+
+  .vv-ev-toolbar__filters {
+    display: flex;
+    flex-direction: column;
+    gap: var(--vv-space-3);
+  }
+  .vv-ev-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .vv-ev-chip {
+    padding: 6px 14px;
+    border-radius: var(--vv-radius-pill);
+    border: 1px solid var(--vv-border-soft);
+    background: var(--vv-white);
+    color: var(--vv-text);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: background var(--vv-dur-fast), color var(--vv-dur-fast), border-color var(--vv-dur-fast);
+  }
+  .vv-ev-chip:hover { border-color: var(--vv-sky-500); }
+  .vv-ev-chip.is-active {
+    background: var(--vv-navy-800);
+    color: var(--vv-white);
+    border-color: var(--vv-navy-800);
+  }
+
+  .vv-ev-toolbar__views {
+    display: flex;
+    gap: 4px;
+    background: var(--vv-white);
+    padding: 4px;
+    border: 1px solid var(--vv-border-soft);
+    border-radius: var(--vv-radius-pill);
+    align-self: start;
+  }
+  .vv-ev-view {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--vv-text);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    border-radius: var(--vv-radius-pill);
+    cursor: pointer;
+    transition: background var(--vv-dur-fast), color var(--vv-dur-fast);
+  }
+  .vv-ev-view:hover { color: var(--vv-navy-800); }
+  .vv-ev-view.is-active {
+    background: var(--vv-navy-800);
+    color: var(--vv-white);
+  }
+
+  /* === Karten-Ansicht: Reihen je Monat =================================== */
+  /* Die Kacheln stehen in Zeilen und lesen sich von links nach rechts in der
+     Reihenfolge der Termine. Höchstens drei Spalten, darunter so viele, wie
+     mit mindestens 17rem Breite passen. */
+  .vv-ev-cards {
+    --vv-ev-density: 1.05;
+    --vv-ev-gap: calc(var(--vv-space-5) * var(--vv-ev-density));
+  }
+  .vv-ev-cards__month { margin-bottom: calc(var(--vv-space-8) * var(--vv-ev-density)); }
+  .vv-ev-cards__month[hidden] { display: none; }
+  .vv-ev-cards__month-title {
+    margin: 0 0 var(--vv-ev-gap);
+    padding-bottom: var(--vv-space-3);
+    border-bottom: 1px solid var(--vv-border-soft);
+    font-family: var(--vv-font);
+    font-size: var(--vv-fs-2xl);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--vv-navy-800);
+  }
+  .vv-ev-cards__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(17rem, calc((100% - 2 * var(--vv-ev-gap)) / 3))), 1fr));
+    gap: var(--vv-ev-gap);
+  }
+  .vv-ev-card {
+    display: flex;
+    flex-direction: column;
+    text-decoration: none;
     color: inherit;
-    transition: transform var(--vv-dur-fast), box-shadow var(--vv-dur-fast), border-color var(--vv-dur-fast);
-  }
-  .vv-events__item:hover { transform: translateY(-2px); border-color: var(--vv-sky-400); box-shadow: var(--vv-shadow-md); }
-
-  .vv-events__date {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    width: 64px; height: 64px; flex-shrink: 0;
-    background: var(--vv-navy-800); color: var(--vv-white);
+    background: var(--vv-white);
+    border: 1px solid var(--vv-border-soft);
     border-radius: var(--vv-radius-md);
-    line-height: 1.05;
+    overflow: hidden;
+    transition: box-shadow var(--vv-dur-base), border-color var(--vv-dur-base);
   }
-  .vv-events__date strong { font-size: var(--vv-fs-xl); font-weight: 700; }
-  .vv-events__date span { font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--vv-sky-200); }
-
-  .vv-events__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .vv-events__title { font-weight: 700; color: var(--vv-navy-800); font-size: var(--vv-fs-md); line-height: 1.3; }
-  .vv-events__meta {
-    display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px;
-    font-size: var(--vv-fs-sm); color: var(--vv-gray-700);
+  .vv-ev-card:hover {
+    box-shadow: var(--vv-shadow-md);
+    border-color: var(--vv-sky-400);
   }
-  .vv-events__meta :global(svg) { color: var(--vv-green-600); flex-shrink: 0; }
-  .vv-events__dot { color: var(--vv-gray-400); margin-inline: 2px; }
-  .vv-events__teaser { font-size: var(--vv-fs-sm); color: var(--vv-gray-700); line-height: 1.5; }
+  .vv-ev-card[data-past="1"] { opacity: 0.7; }
+  /* Einheitliche Bildfläche: Plakate erscheinen ganz, nicht beschnitten. */
+  .vv-ev-card__media {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    background: var(--vv-bg-alt);
+    overflow: hidden;
+  }
+  .vv-ev-card__media img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  /* Kalenderblatt: klein auf dem Bild, groß, wenn es kein Bild gibt. */
+  .vv-ev-card__sheet {
+    position: absolute; left: 12px; top: 12px;
+    display: grid; justify-items: center;
+    min-width: 3.25rem; padding: 7px 8px 8px;
+    background: var(--vv-white);
+    border-radius: var(--vv-radius-sm);
+    box-shadow: 0 3px 10px -3px rgba(11, 24, 61, 0.4);
+    line-height: 1;
+  }
+  .vv-ev-card__sheet-day {
+    font-family: var(--vv-font);
+    font-size: 1.5rem; font-weight: 600; font-variant-numeric: lining-nums;
+    color: var(--vv-navy-800);
+  }
+  .vv-ev-card__sheet-mon {
+    margin-top: 4px;
+    font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--vv-sky-500);
+  }
+  .vv-ev-card__media.is-empty {
+    display: grid; place-items: center;
+    background: linear-gradient(160deg, var(--vv-sky-100), var(--vv-bg-alt));
+  }
+  .vv-ev-card__media.is-empty .vv-ev-card__sheet { position: static; min-width: 0; padding: 0; background: none; box-shadow: none; }
+  .vv-ev-card__media.is-empty .vv-ev-card__sheet-day { font-size: 3.25rem; font-weight: 500; }
+  .vv-ev-card__media.is-empty .vv-ev-card__sheet-mon { margin-top: 8px; font-size: 0.8125rem; letter-spacing: 0.22em; }
+  .vv-ev-card__past-badge {
+    position: absolute; top: 10px; right: 10px;
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; font-weight: 700;
+    padding: 4px 10px; border-radius: var(--vv-radius-pill);
+    background: rgba(11, 24, 61, 0.75); color: var(--vv-white);
+    backdrop-filter: blur(6px);
+  }
+  .vv-ev-card__body {
+    display: flex; flex-direction: column; gap: 8px; flex: 1;
+    padding: calc(var(--vv-space-4) * var(--vv-ev-density));
+  }
+  .vv-ev-card__title {
+    margin: 0;
+    font-family: var(--vv-font);
+    font-size: var(--vv-fs-lg);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    color: var(--vv-navy-800);
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .vv-ev-card__meta { margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--vv-text); }
+  .vv-ev-card__when { display: block; font-weight: 600; color: var(--vv-navy-800); font-variant-numeric: tabular-nums; }
+  .vv-ev-card__place { display: block; }
 
-  .vv-events__item :global(.vv-events__arrow) { color: var(--vv-gray-400); transition: transform var(--vv-dur-fast), color var(--vv-dur-fast); }
-  .vv-events__item:hover :global(.vv-events__arrow) { color: var(--vv-green-600); transform: translateX(3px); }
+  /* === Listen-Ansicht =================================================== */
+  .vv-ev-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .vv-ev-row {
+    display: grid;
+    grid-template-columns: 68px 1fr auto;
+    align-items: center;
+    gap: var(--vv-space-4);
+    padding: var(--vv-space-3) var(--vv-space-4);
+    background: var(--vv-white);
+    border: 1px solid var(--vv-border-soft);
+    border-radius: var(--vv-radius-md);
+    text-decoration: none;
+    color: inherit;
+    transition: transform var(--vv-dur-fast), border-color var(--vv-dur-fast), background var(--vv-dur-fast);
+  }
+  .vv-ev-row:hover {
+    transform: translateX(2px);
+    border-color: var(--vv-sky-400);
+    background: var(--vv-bg-alt);
+  }
+  .vv-ev-row[data-past="1"] { opacity: 0.7; }
+  .vv-ev-row__date {
+    display: flex; flex-direction: column; align-items: center;
+    text-align: center;
+    padding: 6px 4px;
+    border-right: 1px solid var(--vv-border-soft);
+    font-family: var(--vv-font);
+  }
+  .vv-ev-row__day { font-size: 22px; line-height: 1; color: var(--vv-navy-800); font-weight: 700; }
+  .vv-ev-row__mon { font-size: 11px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--vv-sky-500); font-weight: 700; margin-top: 4px; }
+  .vv-ev-row__year { font-size: 10px; color: var(--vv-text-muted); margin-top: 2px; letter-spacing: 0.1em; }
+  .vv-ev-row__body { min-width: 0; }
+  .vv-ev-row__title {
+    font-family: var(--vv-font);
+    font-size: var(--vv-fs-md);
+    font-weight: 700;
+    color: var(--vv-navy-800);
+    margin: 0 0 4px;
+    line-height: 1.25;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline;
+  }
+  .vv-ev-row__past-flag {
+    font-family: var(--vv-font);
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em; font-weight: 700;
+    padding: 2px 8px; border-radius: var(--vv-radius-pill);
+    background: var(--vv-bg-alt); color: var(--vv-text-muted);
+    border: 1px solid var(--vv-border-soft);
+  }
+  .vv-ev-row__meta { font-size: 13px; color: var(--vv-text); margin: 0; }
+  .vv-ev-row__cta { font-size: 20px; color: var(--vv-text-muted); }
+
+  /* === Monats-Ansicht ==================================================== */
+  .vv-ev-month__nav {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    margin-bottom: var(--vv-space-5);
+    padding-bottom: var(--vv-space-4);
+    border-bottom: 1px solid var(--vv-border-soft);
+  }
+  .vv-ev-month__btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px;
+    background: var(--vv-white);
+    border: 1px solid var(--vv-border-soft);
+    border-radius: var(--vv-radius-pill);
+    color: var(--vv-text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .vv-ev-month__btn:hover { border-color: var(--vv-sky-500); }
+  .vv-ev-month__btn[hidden] { display: none; }
+  .vv-ev-month__btn.is-active {
+    background: var(--vv-navy-800); color: var(--vv-white); border-color: var(--vv-navy-800);
+  }
+  .vv-ev-month__count {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 18px; height: 18px; padding: 0 6px;
+    background: rgba(0,0,0,0.08);
+    border-radius: 10px;
+    font-family: var(--vv-font);
+    font-style: normal;
+    font-size: 11px;
+    color: inherit;
+  }
+  .vv-ev-month__btn.is-active .vv-ev-month__count { background: rgba(250,247,241,0.18); color: var(--vv-white); }
+  .vv-ev-month__title {
+    font-family: var(--vv-font);
+    font-size: clamp(1.4rem, 3vw, 2rem);
+    color: var(--vv-navy-800);
+    margin: 0 0 var(--vv-space-4);
+    letter-spacing: -0.02em;
+  }
+  .vv-ev-month__list { display: flex; flex-direction: column; gap: 8px; }
+  .vv-ev-month__pane[hidden] { display: none; }
+
+  /* === Empty ============================================================= */
+  .vv-ev-empty {
+    grid-column: 1 / -1;
+    padding: var(--vv-space-6);
+    text-align: center;
+    color: var(--vv-text-muted);
+    font-style: normal;
+  }
+
+  /* Hidden vom Filter — nicht display:none, sondern data-hidden, damit
+     der Grid-Fluss nicht kaputtgeht */
+  .vv-ev-item[data-hidden="1"] { display: none !important; }
+
+  /* Section-Panes */
+  [data-vv-ev-pane][hidden] { display: none; }
 </style>
+
+<script>
+  (() => {
+    const search = document.querySelector<HTMLInputElement>('[data-vv-ev-search]');
+    const items  = Array.from(document.querySelectorAll<HTMLElement>('[data-vv-ev-item]'));
+    const empties = Array.from(document.querySelectorAll<HTMLElement>('[data-vv-ev-empty]'));
+    const views  = Array.from(document.querySelectorAll<HTMLElement>('[data-vv-ev-view]'));
+    const panes  = Array.from(document.querySelectorAll<HTMLElement>('[data-vv-ev-pane]'));
+    const filterButtons = Array.from(document.querySelectorAll<HTMLElement>('[data-vv-ev-filter]'));
+    const monthBtns = Array.from(document.querySelectorAll<HTMLElement>('[data-vv-ev-month-btn]'));
+    const monthPanes = Array.from(document.querySelectorAll<HTMLElement>('[data-vv-ev-month-pane]'));
+    const cardGroups = Array.from(document.querySelectorAll<HTMLElement>('[data-vv-ev-group]'));
+
+    const state = {
+      view: 'cards' as 'cards' | 'list' | 'month',
+      time: 'upcoming' as 'upcoming' | 'past' | 'all',
+      ortsteil: 'all',
+      q: '',
+    };
+
+    function apply() {
+      const q = state.q.trim().toLowerCase();
+      const perPaneCount: Record<string, number> = {};
+      const perMonthCount: Record<string, number> = {};
+
+      for (const el of items) {
+        const isPast = el.dataset.past === '1';
+        const ortsteil = el.dataset.ortsteil ?? '';
+        const searchIdx = el.dataset.search ?? '';
+        const month = el.dataset.month ?? '';
+
+        let show = true;
+        if (state.time === 'upcoming' && isPast) show = false;
+        if (state.time === 'past' && !isPast) show = false;
+        if (state.ortsteil !== 'all' && ortsteil !== state.ortsteil) show = false;
+        if (q && !searchIdx.includes(q)) show = false;
+
+        el.dataset.hidden = show ? '0' : '1';
+
+        if (show) {
+          const paneEl = el.closest('[data-vv-ev-pane], [data-vv-ev-month-pane]');
+          const paneKey = paneEl?.getAttribute('data-vv-ev-pane') || paneEl?.getAttribute('data-vv-ev-month-pane') || '';
+          perPaneCount[paneKey] = (perPaneCount[paneKey] || 0) + 1;
+          // Nur die Items aus dem Month-Pane für die Monatszähler zählen (sonst
+          // wird jeder Termin 3x gezählt — 1× je View-Pane).
+          if (paneEl?.hasAttribute('data-vv-ev-month-pane')) {
+            perMonthCount[month] = (perMonthCount[month] || 0) + 1;
+          }
+        }
+      }
+
+      // Kartenansicht: Monatsabschnitte ohne sichtbaren Termin samt Überschrift ausblenden
+      for (const group of cardGroups) {
+        group.hidden = !group.querySelector('[data-vv-ev-item]:not([data-hidden="1"])');
+      }
+
+      // Monats-Pillen und -Panes ausblenden, wenn sie durch aktuelle Filter leer sind
+      let firstVisibleMonth = '';
+      for (const btn of monthBtns) {
+        const key = btn.dataset.vvEvMonthBtn ?? '';
+        const has = (perMonthCount[key] || 0) > 0;
+        btn.hidden = !has;
+        if (has && !firstVisibleMonth) firstVisibleMonth = key;
+        // Zähler aktualisieren
+        const counter = btn.querySelector('.vv-ev-month__count');
+        if (counter) counter.textContent = String(perMonthCount[key] || 0);
+      }
+      // Wenn aktueller aktiver Monat weggefiltert wurde, auf ersten sichtbaren wechseln
+      const active = monthBtns.find(b => b.classList.contains('is-active'));
+      if (state.view === 'month' && firstVisibleMonth && (!active || active.hidden)) {
+        activateMonth(firstVisibleMonth);
+      }
+
+      // Empty-Meldung im aktiven Pane
+      for (const e of empties) {
+        const pane = e.closest('[data-vv-ev-pane]');
+        const key = pane?.getAttribute('data-vv-ev-pane') || '';
+        e.hidden = !(state.view === key && (perPaneCount[key] || 0) === 0);
+      }
+    }
+
+    function activateMonth(key: string) {
+      monthBtns.forEach(b => b.classList.toggle('is-active', b.dataset.vvEvMonthBtn === key));
+      monthPanes.forEach(p => {
+        const isActive = p.dataset.vvEvMonthPane === key;
+        p.hidden = !isActive;
+        p.classList.toggle('is-active', isActive);
+      });
+    }
+
+    function setView(v: 'cards' | 'list' | 'month') {
+      state.view = v;
+      views.forEach(b => b.classList.toggle('is-active', b.dataset.vvEvView === v));
+      panes.forEach(p => { p.hidden = p.dataset.vvEvPane !== v; });
+      apply();
+    }
+
+    // Suche mit Debounce
+    let searchTimer: number | undefined;
+    search?.addEventListener('input', () => {
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(() => {
+        state.q = search.value || '';
+        apply();
+      }, 120);
+    });
+
+    // Filter-Chips
+    for (const btn of filterButtons) {
+      btn.addEventListener('click', () => {
+        const group = btn.dataset.vvEvFilter as 'time' | 'ortsteil';
+        const value = btn.dataset.value ?? 'all';
+        state[group] = value as any;
+        const groupEl = btn.closest('[data-vv-ev-filter-group]');
+        groupEl?.querySelectorAll('.vv-ev-chip').forEach(c => c.classList.toggle('is-active', c === btn));
+        apply();
+      });
+    }
+
+    // View-Toggle
+    for (const btn of views) {
+      btn.addEventListener('click', () => setView(btn.dataset.vvEvView as any));
+    }
+
+    // Monatsauswahl
+    for (const btn of monthBtns) {
+      btn.addEventListener('click', () => activateMonth(btn.dataset.vvEvMonthBtn ?? ''));
+    }
+
+    apply();
+  })();
+</script>

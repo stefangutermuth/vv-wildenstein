@@ -12,7 +12,7 @@ import type { EventItem } from '../../lib/cms';
 import { hatEchtenInhalt } from '../../lib/cms-wordpress';
 
 export async function getStaticPaths() {
-  const events = await getEvents();
+  const events = await getEvents({ includePast: true });
   return events.map((item) => ({ params: { slug: item.slug }, props: { item } }));
 }
 
