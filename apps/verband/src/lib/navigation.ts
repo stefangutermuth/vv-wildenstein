@@ -45,7 +45,6 @@ export const navigation: NavItem[] = [
       { label: 'Kindertagesstätten / Hort',   href: '/kindertagesstaetten' },
       { label: 'Kita-Formulare Grünhainichen', href: '/formulare-der-kindertageseinrichtungen-gruenhainichen' },
       { label: 'Kita-Formulare Börnichen',    href: '/formulare-der-kindertageseinrichtung-boernichen' },
-      { label: 'Downloads',                   href: '/downloads' },
       { label: 'Datenschutzbeauftragte',      href: '/datenschutzbeauftragte' },
     ],
   },

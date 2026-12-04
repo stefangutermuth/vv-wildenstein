@@ -157,7 +157,7 @@ const freibad = freibadStatus(freibadData, nowMin);
     </ul>
 
     {/* Glas-Chips (die „Buttons") */}
-    <ul class="vv-hero__chips">
+    <ul class="vv-hero__chips" style={`--vv-chip-anzahl: ${chips.length}`}>
       {chips.map((s) => (
         <li>
           <a href={s.href} class="vv-chip" target={s.external ? '_blank' : undefined} rel={s.external ? 'noopener noreferrer' : undefined}>
@@ -482,7 +482,7 @@ const freibad = freibadStatus(freibadData, nowMin);
     display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
     gap: var(--vv-space-3); margin-top: var(--vv-space-6);
   }
-  @media (min-width: 1080px) { .vv-hero__chips { grid-template-columns: repeat(5, 1fr); } }
+  @media (min-width: 1080px) { .vv-hero__chips { grid-template-columns: repeat(var(--vv-chip-anzahl, 4), 1fr); } }
   .vv-chip {
     display: flex; align-items: center; gap: var(--vv-space-3);
     padding: 0.55em 0.9em 0.55em 0.6em;
