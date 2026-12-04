@@ -75,7 +75,14 @@ function ortsteil(t: HubTile): string {
             {!hatBilder && <VvIcon name={icon} size={18} class="vv-hubtile__leitzeichen" />}
             <span class="vv-hubtile__meta">
               <span class="vv-hubtile__title">{t.title}</span>
-              {ort(t) && <span class="vv-hubtile__ort">{ort(t)}</span>}
+              {/* Straße und PLZ/Ort je in einer eigenen Zeile: Sonst brach die
+                  Anschrift irgendwo, und die PLZ hing am Ende der Straßenzeile. */}
+              {ort(t) && (
+                <span class="vv-hubtile__ort">
+                  {t.kontakt?.strasse_hausnummer && <span>{t.kontakt.strasse_hausnummer}</span>}
+                  {t.kontakt?.plz_ort && <span>{t.kontakt.plz_ort}</span>}
+                </span>
+              )}
             </span>
             <VvIcon name="arrow-right" size={16} class="vv-hubtile__arrow" />
           </div>
@@ -180,6 +187,7 @@ function ortsteil(t: HubTile): string {
     padding: var(--vv-space-3) var(--vv-space-4);
   }
   .vv-hubtile__meta { display: grid; gap: 1px; min-width: 0; }
+  .vv-hubtile__ort > span { display: block; }
   .vv-hubtile__ort {
     font-size: var(--vv-fs-xs);
     color: var(--vv-text-muted);
