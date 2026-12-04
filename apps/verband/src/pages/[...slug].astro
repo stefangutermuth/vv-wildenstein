@@ -12,7 +12,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import VvPageHeader from '../components/global/VvPageHeader.astro';
 import VvHubGrid from '../components/global/VvHubGrid.astro';
 import VvGremienListe from '../components/global/VvGremienListe.astro';
-import VvGewerbeListe from '../components/global/VvGewerbeListe.astro';
 import VvAemterListe from '../components/global/VvAemterListe.astro';
 import VvRathauskarte from '../components/global/VvRathauskarte.astro';
 import VvKontaktkarte from '../components/global/VvKontaktkarte.astro';
@@ -431,6 +430,13 @@ const kopfBild = (() => {
 })();
 
 const istWirtschaft = page.path === '/wirtschaft';
+/* Wirtschaft als Kartenansicht wie Gastronomie (Wunsch Verwaltung,
+   04.12.2026): Branchen als Filterknöpfe statt als Liste mit Sprungmarken. */
+const branchenFilter = istWirtschaft
+  ? [...new Set(hubTiles.flatMap((t: HubTile) => t.katNamen ?? []))]
+      .sort((a, b) => a.localeCompare(b, 'de'))
+      .map((name) => ({ name, anzahl: hubTiles.filter((t: HubTile) => t.katNamen?.includes(name)).length }))
+  : [];
 const istVerwaltung = page.path === '/verwaltung';
 
 /* Projekte nach Projektkategorie gliedern, sobald der Verband Kategorien
@@ -629,7 +635,12 @@ const parentTitle = page.breadcrumb.length ? page.breadcrumb[page.breadcrumb.len
             istVerwaltung
               ? <VvAemterListe tiles={restKacheln} />
               : istWirtschaft
-                ? <VvGewerbeListe tiles={restKacheln} />
+                ? (
+                  <div class="vv-kachelbereich">
+                    <VvKachelSuche kategorien={branchenFilter} orte={kachelOrte} was="Unternehmen" />
+                    <VvHubGrid tiles={[...restKacheln].sort((a, b) => a.title.localeCompare(b.title, 'de', { sensitivity: 'base' }))} icon="building" verzeichnis />
+                  </div>
+                )
                 : projektGruppen.length > 0
                   ? projektGruppen.map((g) => <VvHubGrid tiles={g.tiles} icon={tileIcon} titel={g.name} />)
                   : zeigeKachelSuche

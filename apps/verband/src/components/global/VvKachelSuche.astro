@@ -21,8 +21,10 @@ interface Props {
   was?: string;
   /** Suchfeld und Ortsauswahl zeigen (bei wenigen Kacheln nur die Bereiche) */
   mitSuche?: boolean;
+  /** Filterknöpfe nach Kategorie (Wirtschaft: Branchen), filtern auf der Seite */
+  kategorien?: { name: string; anzahl: number }[];
 }
-const { bereiche = [], orte = [], was = 'Einträge', mitSuche = true } = Astro.props;
+const { bereiche = [], orte = [], was = 'Einträge', mitSuche = true, kategorien = [] } = Astro.props;
 const feldId = `kachelsuche-${Math.random().toString(36).slice(2, 8)}`;
 ---
 <div class="vv-ksuche" data-kachelsuche>
@@ -34,6 +36,17 @@ const feldId = `kachelsuche-${Math.random().toString(36).slice(2, 8)}`;
         </a>
       ))}
     </nav>
+  )}
+
+  {kategorien.length > 1 && (
+    <div class="vv-ksuche__bereiche vv-ksuche__bereiche--filter" role="group" aria-label="Nach Branche">
+      <button type="button" class="vv-ksuche__bereich is-aktiv" data-kat="" aria-pressed="true">Alle</button>
+      {kategorien.map((k) => (
+        <button type="button" class="vv-ksuche__bereich" data-kat={k.name} aria-pressed="false">
+          {k.name} <span class="vv-ksuche__anzahl">{k.anzahl}</span>
+        </button>
+      ))}
+    </div>
   )}
 
   {mitSuche && (<div class="vv-ksuche__zeile" role="search">
@@ -64,7 +77,9 @@ const feldId = `kachelsuche-${Math.random().toString(36).slice(2, 8)}`;
     // Das Gitter steht direkt nach der Suche im selben Inhaltsbereich.
     const bereich = box.parentElement ?? document;
     const kacheln = [...bereich.querySelectorAll<HTMLElement>('.vv-hubgrid > li')];
+    const katKnoepfe = [...box.querySelectorAll<HTMLButtonElement>('[data-kat]')];
     let ort = '';
+    let kat = '';
 
     const anwenden = () => {
       const begriffe = (feld?.value ?? '').toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -72,7 +87,9 @@ const feldId = `kachelsuche-${Math.random().toString(36).slice(2, 8)}`;
       for (const k of kacheln) {
         const text = k.dataset.suche ?? '';
         const passt =
-          (!ort || k.dataset.ort === ort) && begriffe.every((b) => text.includes(b));
+          (!ort || k.dataset.ort === ort) &&
+          (!kat || (k.dataset.kats ?? '').split('|').includes(kat)) &&
+          begriffe.every((b) => text.includes(b));
         k.hidden = !passt;
         if (passt) sichtbar++;
       }
@@ -80,6 +97,17 @@ const feldId = `kachelsuche-${Math.random().toString(36).slice(2, 8)}`;
     };
 
     feld?.addEventListener('input', anwenden);
+    katKnoepfe.forEach((b) =>
+      b.addEventListener('click', () => {
+        kat = b.dataset.kat ?? '';
+        katKnoepfe.forEach((x) => {
+          const an = x === b;
+          x.classList.toggle('is-aktiv', an);
+          x.setAttribute('aria-pressed', String(an));
+        });
+        anwenden();
+      }),
+    );
     knoepfe.forEach((b) =>
       b.addEventListener('click', () => {
         ort = b.dataset.ort ?? '';
@@ -123,6 +151,13 @@ const feldId = `kachelsuche-${Math.random().toString(36).slice(2, 8)}`;
     text-decoration: none;
   }
   .vv-ksuche__bereich:hover { border-color: var(--vv-sky-400); }
+  button.vv-ksuche__bereich { font: inherit; font-weight: 600; font-size: var(--vv-fs-sm); cursor: pointer; gap: 6px; }
+  /* Viele Branchen: auf dem Handy eine Zeile zum Wischen statt zehn Reihen Knöpfe. */
+  @media (max-width: 640px) {
+    .vv-ksuche__bereiche--filter { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--vv-space-4) * -1); padding-inline: var(--vv-space-4); scrollbar-width: none; }
+    .vv-ksuche__bereiche--filter > * { flex: none; }
+  }
+  .vv-ksuche__anzahl { font-weight: 500; opacity: .65; font-size: var(--vv-fs-xs); }
   .vv-ksuche__bereich.is-aktiv {
     background: var(--vv-navy-800);
     border-color: var(--vv-navy-800);

@@ -16,14 +16,18 @@ interface Props {
   icon?: string;
   /** Überschrift, wo das Gitter nur einen Teil der Seite ausmacht. */
   titel?: string;
+  /** Firmenverzeichnis: Logos ganz zeigen (nicht beschneiden), ohne Bild
+   *  den Anfangsbuchstaben und die Branche als Platzhalter. */
+  verzeichnis?: boolean;
 }
-const { tiles, icon = 'arrow-up-right', titel } = Astro.props;
+const { tiles, icon = 'arrow-up-right', titel, verzeichnis = false } = Astro.props;
 
 /* Hat KEINE Kachel des Gitters ein Bild, entfällt die Bildfläche ganz. Sonst
    stünden dort nur Platzhalter — auf sechs Seiten waren das zusammen 97 leere
    Bilderrahmen, unter anderem alle Bekanntmachungen der
    Verbandsversammlungs-Seite. */
-const hatBilder = tiles.some((t) => t.image);
+const hatBilder = verzeichnis || tiles.some((t) => t.image);
+const anfang = (t: HubTile) => (t.title.replace(/^[^A-Za-zÄÖÜäöü0-9]+/, '')[0] ?? '·').toUpperCase();
 
 /* Anschrift unter den Titel: Die alte Seite zeigte sie in jeder Kachel mit
    an — /leben-freizeit/freibad bestand danach aus dem Wort „Freibad" und
@@ -44,16 +48,24 @@ function ortsteil(t: HubTile): string {
 ---
 {tiles.length > 0 && titel && <h2 class="vv-hubgrid__titel">{titel}</h2>}
 {tiles.length > 0 && (
-  <ul class:list={['vv-hubgrid', { 'is-schlicht': !hatBilder }]} role="list">
+  <ul class:list={['vv-hubgrid', { 'is-schlicht': !hatBilder, 'is-verzeichnis': verzeichnis }]} role="list">
     {tiles.map((t) => (
       <li
         data-suche={[t.title, ort(t), ...(t.katNamen ?? [])].join(' ').toLowerCase()}
         data-ort={ortsteil(t)}
+        data-kats={(t.katNamen ?? []).join('|')}
       >
         <a class="vv-hubtile" href={t.href}>
           {hatBilder && (
             <div class="vv-hubtile__media">
-              <span class="vv-hubtile__ph" aria-hidden="true"><VvIcon name={icon} size={26} /></span>
+              {verzeichnis ? (
+                <span class="vv-hubtile__ph vv-hubtile__ph--anfang" aria-hidden="true">
+                  <strong>{anfang(t)}</strong>
+                  {t.katNamen?.[0] && <small>{t.katNamen[0]}</small>}
+                </span>
+              ) : (
+                <span class="vv-hubtile__ph" aria-hidden="true"><VvIcon name={icon} size={26} /></span>
+              )}
               {t.image && (
                 <img src={t.image} alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />
               )}
@@ -150,6 +162,16 @@ function ortsteil(t: HubTile): string {
     transition: transform var(--vv-dur-base) var(--vv-ease-out);
   }
   .vv-hubtile:hover .vv-hubtile__media img { transform: scale(1.05); }
+
+  /* Firmenverzeichnis: Logos stehen ganz auf weißem Grund, statt beschnitten
+     über das blaue Feld gelegt zu werden. */
+  .is-verzeichnis .vv-hubtile__media:has(img) { background: var(--vv-white); border-bottom: 1px solid var(--vv-border-soft); }
+  .is-verzeichnis .vv-hubtile__media:has(img)::before { display: none; }
+  .is-verzeichnis .vv-hubtile__media img { object-fit: contain; padding: var(--vv-space-4); background: var(--vv-white); }
+  .is-verzeichnis .vv-hubtile:hover .vv-hubtile__media img { transform: scale(1.03); }
+  .vv-hubtile__ph--anfang { align-content: center; gap: 6px; text-align: center; }
+  .vv-hubtile__ph--anfang strong { font-size: 3rem; line-height: 1; font-weight: 700; color: var(--vv-white); }
+  .vv-hubtile__ph--anfang small { font-size: var(--vv-fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--vv-sky-200); }
   .vv-hubtile__body {
     display: flex;
     align-items: baseline;
