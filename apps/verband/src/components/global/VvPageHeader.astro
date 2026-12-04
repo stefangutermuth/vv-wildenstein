@@ -27,10 +27,14 @@ const { title, breadcrumb = [], intro, bild } = Astro.props;
     </nav>
     <h1 class="vv-pagehead__title">{title}</h1>
     {intro && <p class="vv-pagehead__intro">{intro}</p>}
+    {Astro.slots.has('default') && <div class="vv-pagehead__aktionen"><slot /></div>}
   </div>
 </header>
 
 <style>
+  /* Knöpfe unter dem Einleitungstext, z. B. „Veranstaltung eintragen“. */
+  .vv-pagehead__aktionen { display: flex; flex-wrap: wrap; gap: var(--vv-space-3); margin-top: var(--vv-space-5); }
+
   /* Mit Foto: das Bild liegt hinten, darüber ein Verlauf von links, damit die
      weisse Schrift auf jedem Motiv lesbar bleibt. Die Höhenlinien-Grafik
      entfällt dann — zwei Muster übereinander wären unruhig. */
