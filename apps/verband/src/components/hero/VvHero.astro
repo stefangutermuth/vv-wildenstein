@@ -13,6 +13,8 @@ interface QuickItem {
   /** Tür des Tages: Zahl auf dem Türflügel und Zeile darüber */
   nummer?: number;
   kopf?: string;
+  /** Aktueller Inhalt unten in der Box, z. B. neueste Meldung */
+  aktuell?: { kopf: string; text: string };
 }
 interface Props {
   image: string;
@@ -150,6 +152,12 @@ const freibad = freibadStatus(freibadData, nowMin);
             </span>
             <span class="vv-gbox__label">{s.label}</span>
             {s.sub && <span class="vv-gbox__sub">{s.sub}</span>}
+            {s.aktuell && (
+              <span class="vv-gbox__aktuell">
+                <span class="vv-gbox__aktuell-kopf">{s.aktuell.kopf}</span>
+                <span class="vv-gbox__aktuell-text">{s.aktuell.text}</span>
+              </span>
+            )}
             <VvIcon name={s.external ? 'arrow-up-right' : 'arrow-right'} size={15} class="vv-gbox__arrow" />
           </a>
         </li>
@@ -319,6 +327,18 @@ const freibad = freibadStatus(freibadData, nowMin);
     hyphens: auto; overflow-wrap: break-word; min-width: 0;
   }
   .vv-gbox__sub { font-size: var(--vv-fs-sm); color: var(--vv-gray-700); font-weight: 500; }
+  .vv-gbox__aktuell {
+    margin-top: auto; padding-top: var(--vv-space-3);
+    display: grid; gap: 3px;
+    border-top: 1px solid rgba(11, 22, 82, 0.12);
+  }
+  /* Abstand zur Unterzeile, wenn die Box nicht gestreckt wird (Handy) */
+  .vv-gbox__sub:has(+ .vv-gbox__aktuell) { margin-bottom: var(--vv-space-3); }
+  .vv-gbox__aktuell-kopf { font-size: var(--vv-fs-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--vv-green-800); }
+  .vv-gbox__aktuell-text {
+    font-size: var(--vv-fs-sm); line-height: 1.35; color: var(--vv-navy-800); font-weight: 500;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
   /* Lange Titel (Highlight-Termine) höchstens drei Zeilen: Sonst zog eine
      einzelne Box die ganze Reihe in die Höhe. */
   .vv-gbox__label { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

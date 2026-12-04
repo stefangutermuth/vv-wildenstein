@@ -92,10 +92,23 @@ const tuerBox = tuerHeute
     }
   : null;
 
+/* Die drei hellen Boxen standen neben den hohen Adventskarten halb leer.
+   Unten steht jetzt, was gerade los ist: neueste Meldung, Zahl der Sperrungen,
+   letzte Wahl-Bekanntmachung. Aktualisiert sich mit jedem Neubau. */
+const kurzDatum = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Berlin' });
+const neuesteMeldung = news[0];
+const letzteWahl = newsAll.find((n) => /wahl/i.test(n.title));
 const heroBoxes = [
-  { icon: 'megaphone',      label: 'Neuigkeiten',    sub: 'Bekanntmachungen',       href: '/neuigkeiten' },
-  { icon: 'alert-triangle', label: 'Sperrungen',     sub: 'Verkehr aktuell',        href: '/sperrungen' },
-  { icon: 'vote',           label: 'Wahlen',         sub: 'Termine & Informationen', href: '/wahlen' },
+  { icon: 'megaphone',      label: 'Neuigkeiten',    sub: 'Bekanntmachungen',       href: '/neuigkeiten',
+    aktuell: neuesteMeldung ? { kopf: `Neu · ${kurzDatum.format(neuesteMeldung.date)}`, text: neuesteMeldung.title } : undefined },
+  { icon: 'alert-triangle', label: 'Sperrungen',     sub: 'Verkehr aktuell',        href: '/sperrungen',
+    /* Keine Zahl: Viele Sperrungen haben kein Enddatum im Titel, eine Summe
+       zählte alte mit. Die neueste Meldung stimmt immer. */
+    aktuell: sperrungen[0]
+      ? { kopf: `Neu gemeldet · ${kurzDatum.format(sperrungen[0].date)}`, text: sperrungen[0].title }
+      : undefined },
+  { icon: 'vote',           label: 'Wahlen',         sub: 'Termine & Informationen', href: '/wahlen',
+    aktuell: letzteWahl ? { kopf: `Zuletzt · ${new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric', timeZone: 'Europe/Berlin' }).format(letzteWahl.date)}`, text: letzteWahl.title } : undefined },
   ...(imAdvent && tuerBox
     ? [
         { variante: 'advent' as const, icon: 'star', label: 'Lebendiger Adventskalender', sub: '1. bis 24. Dezember · alle Türchen', href: ADVENT_SEITE },
