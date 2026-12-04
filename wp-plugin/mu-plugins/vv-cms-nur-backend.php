@@ -16,7 +16,7 @@
  *  - /wp-json/… (Schnittstelle, ebenso nicht über template_redirect)
  *  - /wp-content/… (Dateien liefert der Webserver direkt aus)
  *  - ?wpdmdl=… (Downloads des Download-Managers)
- *  - Vorschau für angemeldete Redakteurinnen und Redakteure
+ *  - Vorschau beim Bearbeiten (nur angemeldet)
  *
  * Alles andere wird auf dieselbe Adresse unter vv-wildenstein.com umgeleitet.
  * Unter der Hauptadresse selbst tut dieses Plugin nichts (wichtig für die
@@ -58,10 +58,46 @@ add_filter( 'wp_mail_from', static function ( $from ) {
 	return strtolower( (string) $from ) === 'wordpress@' . VV_CMS_HOST ? 'wordpress@vv-wildenstein.com' : $from;
 }, 99 );
 
+/* Vorschau oder Bearbeitung im Frontend: Die muss WordPress selbst zeigen. */
+function vv_cms_ist_vorschau(): bool {
+	if ( is_preview() || is_customize_preview() ) return true;
+	foreach ( array_keys( $_GET ) as $k ) {
+		if ( preg_match( '/^(preview|vc_|us_|elementor|fl_builder|et_fb|ct_builder)/i', (string) $k ) ) return true;
+	}
+	return false;
+}
+
+/* Admin-Leiste: „Zur Website“ und „Ansehen“ führen auf die neue Seite statt
+   auf die alte Darstellung unter cms. Sonst denken Redakteure, das sei noch
+   die alte Website. */
+add_action( 'admin_bar_menu', static function ( WP_Admin_Bar $bar ): void {
+	if ( ! vv_cms_ist_backend_host() ) return;
+	foreach ( [ 'site-name', 'view-site' ] as $id ) {
+		$knoten = $bar->get_node( $id );
+		if ( $knoten ) {
+			$knoten->href = VV_NEUE_SEITE . '/';
+			$knoten->meta = array_merge( (array) $knoten->meta, [ 'target' => '_blank' ] );
+			$bar->add_node( (array) $knoten );
+		}
+	}
+	$ansehen = $bar->get_node( 'view' );
+	if ( $ansehen && is_admin() ) {
+		global $post;
+		if ( $post instanceof WP_Post && $post->post_status === 'publish' ) {
+			$ansehen->href = vv_cms_oeffentliche_adresse( get_permalink( $post ), $post );
+			$ansehen->meta = array_merge( (array) $ansehen->meta, [ 'target' => '_blank' ] );
+			$bar->add_node( (array) $ansehen );
+		}
+	}
+}, 999 );
+
 add_action( 'template_redirect', static function () {
 	if ( ! vv_cms_ist_backend_host() ) return;
 	if ( is_robots() ) return;                 // robots.txt oben
-	if ( is_user_logged_in() ) return;         // Vorschau beim Bearbeiten
+	/* Angemeldete wurden früher gar nicht weitergeleitet und sahen über die
+	   Admin-Leiste die alte Seite. Jetzt bleibt nur die Vorschau beim
+	   Bearbeiten (und ein Seiten-Editor im Frontend) auf cms. */
+	if ( is_user_logged_in() && vv_cms_ist_vorschau() ) return;
 	if ( isset( $_GET['wpdmdl'] ) ) return;    // Dateien aus dem Download-Manager
 
 	$pfad = (string) ( $_SERVER['REQUEST_URI'] ?? '/' );
