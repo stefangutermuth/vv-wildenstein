@@ -28,7 +28,7 @@ const TAGE: Record<string, string> = {
   freitag: 'Fr', samstag: 'Sa', sonntag: 'So',
 };
 
-interface Zeitzeile { tag: string; zeit: string }
+interface Zeitzeile { tag: string; zeit: string; zusatz?: string }
 
 /**
  * Zerlegt den Sprechzeiten-Freitext in Tag/Zeit-Paare.
@@ -41,10 +41,20 @@ function zerlegeZeiten(text?: string): { zeilen: Zeitzeile[]; hinweis?: string }
   const roh = text.split(/\r?\n/).map((z) => z.trim()).filter(Boolean);
   const zeilen: Zeitzeile[] = [];
   const rest: string[] = [];
+  let zuletztTag = false;
 
   for (const z of roh) {
     const m = /^([A-Za-zÄÖÜäöü]+)\s*:\s*(.+)$/.exec(z);
     const tag = m ? TAGE[m[1].toLowerCase()] : undefined;
+    /* Eine Klammerzeile direkt unter einem Tag gehört zu diesem Tag:
+       „(Anmeldeschluss 17.30 Uhr)" gilt nur dienstags und stand vorher
+       unten, als gälte es für alle Tage (Hinweis Frau Mühlberg, 07.12.2026). */
+    const klammer = /^\((.*)\)$/.exec(z);
+    if (!tag && klammer && zeilen.length > 0 && zuletztTag) {
+      zeilen[zeilen.length - 1].zusatz = klammer[1].trim();
+      continue;
+    }
+    zuletztTag = false;
     if (!tag) { rest.push(z); continue; }
     if (/geschlossen/i.test(m![2])) continue;
 
@@ -56,6 +66,7 @@ function zerlegeZeiten(text?: string): { zeilen: Zeitzeile[]; hinweis?: string }
       .replace(/\s+/g, ' ')
       .trim();
     zeilen.push({ tag, zeit: `${zeit} Uhr` });
+    zuletztTag = true;
   }
 
   // Alle Zusatzangaben behalten — „(Anmeldeschluss 17.30 Uhr)" ist für den
@@ -136,7 +147,7 @@ function zerlegeZeiten(text?: string): { zeilen: Zeitzeile[]; hinweis?: string }
                   {zeilen.map((z) => (
                     <div>
                       <dt>{z.tag}</dt>
-                      <dd>{z.zeit}</dd>
+                      <dd>{z.zeit}{z.zusatz && <span class="vv-amt__tagzusatz">{z.zusatz}</span>}</dd>
                     </div>
                   ))}
                 </dl>
@@ -226,6 +237,7 @@ function zerlegeZeiten(text?: string): { zeilen: Zeitzeile[]; hinweis?: string }
   }
   .vv-amt__zeiten dt { margin: 0; font-weight: 700; color: var(--vv-navy-800); }
   .vv-amt__zeiten dd { margin: 0; color: var(--vv-text); font-variant-numeric: tabular-nums; }
+  .vv-amt__tagzusatz { display: block; color: var(--vv-text-muted); font-size: var(--vv-fs-xs); }
 
   @media (max-width: 800px) {
     .vv-amt__spalten { grid-template-columns: 1fr 1fr; }

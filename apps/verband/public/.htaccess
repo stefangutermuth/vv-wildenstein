@@ -49,6 +49,8 @@ RewriteRule ^(.*)$ https://cms.vv-wildenstein.com/$1 [R=302,L]
 # Alte Paketseiten ohne Datei-Parameter → Download-Übersicht der neuen Seite
 # (nicht nach cms., dort leitet die Startseiten-Sperre wieder hierher).
 RewriteRule ^download/ /downloads/ [R=301,L]
+# Amt umbenannt (Wunsch Frau Mühlberg, 07.12.2026)
+RewriteRule ^amter/personalamt-ffw/?$ /amter/personalwesen-bezuegestelle/ [R=301,L]
 
 # .html-Endung aus URLs entfernen (Astro generiert /pfad/index.html)
 RewriteCond %{REQUEST_FILENAME} !-f
