@@ -13,6 +13,8 @@ interface QuickItem {
   /** Tür des Tages: Zahl auf dem Türflügel und Zeile darüber */
   nummer?: number;
   kopf?: string;
+  /** Tür des Tages: alle Türchen, damit der Browser die heutige wählt */
+  tueren?: { tag: string; nummer: number; label: string; datum: string; sub: string; href: string }[];
   /** Aktueller Inhalt unten in der Box, z. B. neueste Meldung */
   aktuell?: { kopf: string; text: string };
 }
@@ -117,23 +119,23 @@ const freibad = freibadStatus(freibadData, nowMin);
         </li>
       ) : s.variante === 'tuer' ? (
         <li>
-          <a href={s.href} class="vv-gbox vv-gbox--tuer" aria-label={`${s.nummer}. Türchen, ${s.kopf}: ${s.label}`}>
+          <a href={s.href} class="vv-gbox vv-gbox--tuer" aria-label={`${s.nummer}. Türchen, ${s.kopf}: ${s.label}`} data-tueren={s.tueren ? JSON.stringify(s.tueren) : undefined}>
             <span class="vv-tuer__szene" aria-hidden="true">
               <span class="vv-tuer__rahmen">
                 <span class="vv-tuer__licht"></span>
                 <span class="vv-tuer__fluegel">
-                  <span class="vv-tuer__zahl">{s.nummer}</span>
+                  <span class="vv-tuer__zahl" data-tuer="nummer">{s.nummer}</span>
                   <span class="vv-tuer__knauf"></span>
                 </span>
               </span>
               <span class="vv-tuer__marke">
-                <span class="vv-tuer__kopf">{s.kopf}</span>
-                <span class="vv-tuer__nr">{s.nummer}. Türchen</span>
+                <span class="vv-tuer__kopf" data-tuer="kopf">{s.kopf}</span>
+                <span class="vv-tuer__nr" data-tuer="nr">{s.nummer}. Türchen</span>
               </span>
             </span>
             <span class="vv-tuer__innen">
-              <span class="vv-tuer__titel">{s.label}</span>
-              {s.sub && <span class="vv-tuer__sub">{s.sub}</span>}
+              <span class="vv-tuer__titel" data-tuer="label">{s.label}</span>
+              <span class="vv-tuer__sub" data-tuer="sub" hidden={!s.sub}>{s.sub}</span>
             </span>
             <VvIcon name="arrow-right" size={15} class="vv-gbox__arrow" />
           </a>
@@ -191,6 +193,26 @@ const freibad = freibadStatus(freibadData, nowMin);
       'https://cms.vv-wildenstein.com/wp-json/wp/v2').replace(/\/wp\/v2\/?$/, '/vvw/v1');
 
   interface Zeitraum { von: string; bis: string; zeitVon: string; zeitBis: string; label: string; offen: boolean }
+
+  /* Tür des Tages im Browser wählen: heutige Tür, sonst die nächste.
+     Der Build-Stand bleibt, wenn es keine passende Tür gibt. */
+  document.querySelectorAll<HTMLAnchorElement>('a[data-tueren]').forEach((a) => {
+    let tueren: { tag: string; nummer: number; label: string; datum: string; sub: string; href: string }[] = [];
+    try { tueren = JSON.parse(a.dataset.tueren || '[]'); } catch { return; }
+    const heute = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+    const t = tueren.find((x) => x.tag === heute) ?? tueren.find((x) => x.tag > heute);
+    if (!t) return;
+    const kopf = t.tag === heute ? 'Heute geöffnet' : `Am ${t.datum}`;
+    const setze = (k: string, v: string) => a.querySelectorAll(`[data-tuer="${k}"]`).forEach((el) => { el.textContent = v; });
+    setze('nummer', String(t.nummer));
+    setze('nr', `${t.nummer}. Türchen`);
+    setze('kopf', kopf);
+    setze('label', t.label);
+    setze('sub', t.sub);
+    a.querySelector<HTMLElement>('[data-tuer="sub"]')?.toggleAttribute('hidden', !t.sub);
+    a.href = t.href;
+    a.setAttribute('aria-label', `${t.nummer}. Türchen, ${kopf}: ${t.label}`);
+  });
 
   (async function () {
     const els = document.querySelectorAll('[data-freibad-status]');

@@ -54,7 +54,8 @@ const fmtUntil = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: 'long
    Adventskalender hin, Box 5 ist die Tür des Tages. Vorher zogen die beiden
    Highlight-Termine mit ihren langen Titeln („2. Türchen Lebendiger
    Adventskalender – Märchenstunde in der Kita …") die ganze Reihe in die Höhe.
-   Die Seite baut jeden Morgen neu (deploy-verband.yml), die Tür wechselt mit. */
+   Die Seite baut jeden Morgen neu (deploy-verband.yml); zusätzlich wählt ein
+   Skript in VvHero die Tür des Tages im Browser. */
 const berlinHeute = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date()); // JJJJ-MM-TT
 const [, heuteMonat, heuteTag] = berlinHeute.split('-').map(Number);
 const imAdvent = (heuteMonat === 11 && heuteTag >= 20) || (heuteMonat === 12 && heuteTag <= 24);
@@ -89,6 +90,22 @@ const tuerBox = tuerHeute
         tuerHeute.e.location,
       ].filter(Boolean).join(' · '),
       href: tuerHeute.e.href,
+      /* Alle Türchen für das Skript in VvHero: Der Browser wählt die Tür des
+         Tages selbst. Fällt der morgendliche Neubau aus (GitHub-Zeitplan ist
+         unzuverlässig, am 08.12. kam er gar nicht), stimmt die Tür trotzdem. */
+      tueren: tuerchen.map((t) => ({
+        tag: berlinTag(t.e.startDate),
+        nummer: t.nummer,
+        label: t.was,
+        datum: new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', timeZone: 'Europe/Berlin' }).format(t.e.startDate),
+        sub: [
+          t.e.endDate && t.e.endDate > t.e.startDate
+            ? `${uhrzeit(t.e.startDate)} bis ${uhrzeit(t.e.endDate)} Uhr`
+            : `ab ${uhrzeit(t.e.startDate)} Uhr`,
+          t.e.location,
+        ].filter(Boolean).join(' · '),
+        href: t.e.href,
+      })),
     }
   : null;
 
