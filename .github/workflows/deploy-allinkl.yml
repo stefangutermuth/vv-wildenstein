@@ -97,6 +97,19 @@ jobs:
           restore-keys: |
             wp-cache-grh-v5-
 
+      - name: Verkleinerte Bilder aus vorherigem Build wiederherstellen
+        uses: actions/cache@v4
+        with:
+          # Verkleinerte Fassungen der Plakate und Fotos (src/lib/bild.ts, seit
+          # 09.12.2026). Ohne diesen Zwischenspeicher holt jeder Bau alle
+          # Originale neu aus WordPress und rechnet sie um. Fehlt er einmal,
+          # dauert der Bau nur länger. Eigener Schritt, damit WP_CACHE=fresh
+          # und die Versionsnummer oben ihn nicht mit leeren.
+          path: apps/gruenhainichen/.bild-cache
+          key: bild-cache-grh-v1-${{ github.run_id }}
+          restore-keys: |
+            bild-cache-grh-v1-
+
       - name: Astro bauen (LIVE — Inhalte aus vv-wildenstein.com, indexierbar)
         run: npm run build:gruenhainichen
         env:

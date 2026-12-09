@@ -3,6 +3,7 @@ import type { Season } from '../../lib/seasons';
 import GrhFeaturedSlot from './GrhFeaturedSlot.astro';
 import GrhIcon from '../primitives/GrhIcon.astro';
 import { getServicehinweise } from '../../lib/cms-cpt';
+import { kleinesBild } from '../../lib/bild';
 
 /* Kurzfristiger Hinweis ganz oben — etwa eine geänderte Öffnungszeit.
    Er steht bewusst über allem anderen, weil er nur wenige Tage gilt und in
@@ -47,6 +48,15 @@ const {
   featured,
   slides = [],
 } = Astro.props;
+/* Bilder der Leiste verkleinert (lib/bild.ts). Nur das erste lädt sofort. Die
+   übrigen liegen übereinander im sichtbaren Bereich, `loading="lazy"` hielte
+   sie deshalb nicht zurück: Sie bekommen ihre Adresse erst vom Skript, kurz
+   bevor sie an der Reihe sind. */
+const folien = await Promise.all(
+  slides.map(async (s) => ({ ...s, bild: (await kleinesBild(s.src, { max: 1600 }))! })),
+);
+const FOLIEN_SIZES = '(min-width: 980px) 60vw, 100vw';
+
 /* Die Adventskarte ist größer als der kleine Hinweis-Pin und steht deshalb
    im Fluss unter den Schnellverweisen statt absolut am Fuß des Helden. */
 const istAdvent = featured?.variante === 'advent';
@@ -121,15 +131,27 @@ const istAdvent = featured?.variante === 'advent';
       {slides.length > 0 ? (
         <div class="grh-slider" data-grh-slider data-interval="5500" aria-label="Bildergalerie">
           <div class="grh-slider__stage">
-            {slides.map((s, i) => (
+            {folien.map((s, i) => (
               <figure class={`grh-slider__slide ${i === 0 ? 'is-active' : ''}`} aria-hidden={i !== 0 ? 'true' : 'false'}>
-                <img
-                  src={s.src}
-                  alt={s.alt}
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                  fetchpriority={i === 0 ? 'high' : 'auto'}
-                  decoding="async"
-                />
+                {i === 0 ? (
+                  <img
+                    src={s.bild.src}
+                    srcset={s.bild.srcset}
+                    sizes={FOLIEN_SIZES}
+                    alt={s.alt}
+                    loading="eager"
+                    fetchpriority="high"
+                    decoding="async"
+                  />
+                ) : (
+                  <img
+                    data-src={s.bild.src}
+                    data-srcset={s.bild.srcset}
+                    sizes={FOLIEN_SIZES}
+                    alt={s.alt}
+                    decoding="async"
+                  />
+                )}
                 {(s.credit || s.caption) && (
                   <figcaption class="grh-slider__caption">
                     {s.caption && <span>{s.caption}</span>}
@@ -757,8 +779,21 @@ const istAdvent = featured?.variante === 'advent';
     const interval = parseInt(slider.dataset.interval ?? '6000', 10);
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    /* Folien ab der zweiten haben ihre Bildadresse nur als data-Attribut.
+       Eine Folie wird geladen, bevor sie erscheint, die nächste gleich mit. */
+    const lade = (i: number) => {
+      const img = slides[(i + slides.length) % slides.length]?.querySelector<HTMLImageElement>('img[data-src]');
+      if (!img) return;
+      if (img.dataset.srcset) img.srcset = img.dataset.srcset;
+      img.src = img.dataset.src!;
+      img.removeAttribute('data-src');
+      img.removeAttribute('data-srcset');
+    };
+
     const go = (next: number) => {
       const n = (next + slides.length) % slides.length;
+      lade(n);
+      lade(n + 1);
       slides[current].classList.remove('is-active');
       slides[current].setAttribute('aria-hidden', 'true');
       dots[current]?.classList.remove('is-active');
@@ -792,6 +827,10 @@ const istAdvent = featured?.variante === 'advent';
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) stop(); else start();
     });
+
+    /* Das zweite Bild erst holen, wenn die Seite selbst fertig geladen ist. */
+    if (document.readyState === 'complete') lade(1);
+    else window.addEventListener('load', () => lade(1), { once: true });
 
     start();
   }

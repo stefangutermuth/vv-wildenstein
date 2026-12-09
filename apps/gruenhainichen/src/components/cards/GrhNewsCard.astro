@@ -1,6 +1,7 @@
 ---
 import GrhBadge from '../primitives/GrhBadge.astro';
 import GrhIcon from '../primitives/GrhIcon.astro';
+import { kleinesBild } from '../../lib/bild';
 
 type Category = 'verwaltung' | 'veranstaltung' | 'sperrung' | 'tourismus';
 interface Props {
@@ -34,6 +35,9 @@ const formattedDate = new Intl.DateTimeFormat('de-DE', {
 // Pseudozufällige Hintergrundvariante für Bild-Platzhalter (Build ohne Fotos)
 const bgVariants = ['a', 'b', 'c', 'd'];
 const bgKey = bgVariants[Math.abs(title.length + category.length) % bgVariants.length];
+
+/* Bild verkleinert (lib/bild.ts); der unscharfe Hintergrund nimmt die winzige Fassung. */
+const foto = variant === 'default' ? await kleinesBild(image) : null;
 ---
 {variant === 'compact' ? (
   <a class="grh-news-compact" href={href}>
@@ -49,8 +53,8 @@ const bgKey = bgVariants[Math.abs(title.length + category.length) % bgVariants.l
     <div class={`grh-news-card__media grh-news-card__media--${bgKey}`} aria-hidden="true">
       {image && (
         <>
-          <img class="grh-news-card__media-bg" src={image} alt="" loading="lazy" aria-hidden="true" />
-          <img class="grh-news-card__media-fg" src={image} alt="" loading="lazy" />
+          <img class="grh-news-card__media-bg" src={foto?.winzig ?? foto?.src ?? image} alt="" loading="lazy" aria-hidden="true" />
+          <img class="grh-news-card__media-fg" src={foto?.src ?? image} srcset={foto?.srcset} sizes="(min-width: 900px) 400px, 92vw" alt="" loading="lazy" decoding="async" />
         </>
       )}
       <span class="grh-news-card__date" aria-hidden="true">{formattedDate}</span>

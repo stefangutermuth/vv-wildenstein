@@ -35,6 +35,8 @@ apps/gruenhainichen/src/lib/geocode-cache.json
 apps/gruenhainichen/.geocode-cache.json
 apps/gruenhainichen/.wp-cache/
 **/.wp-cache/
+# Verkleinerte Bilder (apps/gruenhainichen/src/lib/bild.ts), entstehen beim Bauen
+**/.bild-cache/
 
 # Melder-Bestand: Datenexporte (personenbezogene Daten!) und Fremd-Plugin-Referenz nicht versionieren
 docs/melder-bestand/*-export.json

@@ -1,5 +1,6 @@
 ---
 import GrhIcon from '../primitives/GrhIcon.astro';
+import { kleineBilder } from '../../lib/bild';
 
 interface Event {
   title: string;
@@ -53,7 +54,16 @@ const categoryLabel: Record<string, string> = {
   sonstige:     'Sonstige',
 };
 
-const enriched = events.map((e) => ({ ...e, category: deriveCategory(e) }));
+/* Plakate verkleinert ausliefern (lib/bild.ts): 280 px breit dargestellt,
+   im Original bis über 3 MB. Der unscharfe Hintergrund nimmt die winzige
+   Fassung, die schon im HTML steckt und nichts nachlädt. */
+const bilder = await kleineBilder(events.map((e) => e.image));
+const enriched = events.map((e) => ({
+  ...e,
+  category: deriveCategory(e),
+  bild: e.image ? bilder.get(e.image) : undefined,
+}));
+const hintergrund = (b?: { winzig?: string }) => (b?.winzig ? `--evs-img: url('${b.winzig}')` : undefined);
 const single = enriched.filter((e) => !e.endDate);
 const multi  = enriched.filter((e) => !!e.endDate);
 
@@ -110,9 +120,9 @@ const monShort = (d: Date) => fmtMon.format(d).replace('.', '');
           {single.map((e) => (
             <li class="grh-evs__day" data-ortsteil={e.ortsteil ?? ''} data-category={e.category}>
               <a href={e.href ?? '#'} class="grh-evs__day-link">
-                <div class="grh-evs__poster" style={e.image ? `--evs-img: url('${e.image}')` : undefined}>
-                  {e.image ? (
-                    <img src={e.image} alt={`Plakat ${e.title}`} loading="lazy" decoding="async" />
+                <div class="grh-evs__poster" style={hintergrund(e.bild)}>
+                  {e.bild ? (
+                    <img src={e.bild.src} srcset={e.bild.srcset} sizes="280px" alt={`Plakat ${e.title}`} loading="lazy" decoding="async" />
                   ) : (
                     <div class="grh-evs__poster-fallback" aria-hidden="true"></div>
                   )}
@@ -172,9 +182,9 @@ const monShort = (d: Date) => fmtMon.format(d).replace('.', '');
           <li class="grh-evs__stack-item">
             <details class="grh-evs__stack-details">
               <summary class="grh-evs__stack-summary">
-                <span class="grh-evs__stack-thumb" style={e.image ? `--evs-img: url('${e.image}')` : undefined}>
-                  {e.image
-                    ? <img src={e.image} alt="" loading="lazy" decoding="async" />
+                <span class="grh-evs__stack-thumb" style={hintergrund(e.bild)}>
+                  {e.bild
+                    ? <img src={e.bild.src} srcset={e.bild.srcset} sizes="100px" alt="" loading="lazy" decoding="async" />
                     : <span class="grh-evs__poster-fallback" aria-hidden="true"></span>}
                 </span>
                 <span class="grh-evs__stack-range">
@@ -197,9 +207,9 @@ const monShort = (d: Date) => fmtMon.format(d).replace('.', '');
                 </span>
               </summary>
               <div class="grh-evs__stack-expanded">
-                <div class="grh-evs__stack-poster" style={e.image ? `--evs-img: url('${e.image}')` : undefined}>
-                  {e.image
-                    ? <img src={e.image} alt={`Plakat ${e.title}`} loading="lazy" decoding="async" />
+                <div class="grh-evs__stack-poster" style={hintergrund(e.bild)}>
+                  {e.bild
+                    ? <img src={e.bild.src} srcset={e.bild.srcset} sizes="280px" alt={`Plakat ${e.title}`} loading="lazy" decoding="async" />
                     : <span class="grh-evs__poster-fallback" aria-hidden="true"></span>}
                   {e.featured && <span class="grh-evs__poster-badge grh-evs__poster-badge--lg">Empfehlung</span>}
                 </div>

@@ -620,7 +620,9 @@ import GrhIcon from '../primitives/GrhIcon.astro';
       input.removeAttribute('tabindex');
       zu?.removeAttribute('tabindex');
       ladeIndex();
-      window.setTimeout(() => input.focus({ preventScroll: true }), 260);
+      // Sofort im selben Antippen fokussieren: Nur dann öffnet das iPhone die
+      // Tastatur. (Früher 260 ms verzögert, da blieb sie zu.)
+      input.focus({ preventScroll: true });
     };
     const schliessen = () => {
       tools?.classList.remove('is-searching');
@@ -632,6 +634,8 @@ import GrhIcon from '../primitives/GrhIcon.astro';
       liste.setAttribute('hidden', '');
       liste.innerHTML = '';
     };
+    // Schon beim Berühren der Lupe den Index holen, nicht erst nach dem Loslassen.
+    knopf.addEventListener('pointerdown', () => { ladeIndex(); }, { once: true, passive: true });
     knopf.addEventListener('click', () => {
       if (wrap.classList.contains('is-open')) input.focus();
       else oeffnen();

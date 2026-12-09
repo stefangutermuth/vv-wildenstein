@@ -30,13 +30,24 @@ let laden: Promise<Eintrag[]> | null = null;
 
 export function ladeIndex(): Promise<Eintrag[]> {
   if (!laden) {
-    laden = fetch('/suche-index.json')
-      .then((r) => (r.ok ? r.json() : []))
+    const anlauf = fetch('/suche-index.json')
+      .then((r) => {
+        if (!r.ok) throw new Error(`Suchindex: ${r.status}`);
+        return r.json();
+      })
       .then((d: Eintrag[]) => {
         index = d.map((e) => ({ ...e, n: norm(e.t + ' ' + (e.s ?? '') + ' ' + (e.x ?? '')) }));
         return index;
       })
-      .catch(() => (index = []));
+      .catch((fehler) => {
+        // Schlug das Laden fehl (Funkloch), beim nächsten Tippen neu versuchen,
+        // statt für den Rest des Besuchs „Nichts gefunden" zu zeigen.
+        laden = null;
+        throw fehler;
+      });
+    // Wer nur vorlädt (Fokus, Antippen der Lupe), wartet nicht auf das Ergebnis.
+    anlauf.catch(() => {});
+    laden = anlauf;
   }
   return laden;
 }
@@ -102,10 +113,28 @@ export function initSuche({ input, liste, hinweis, prefix = 'grh-treffer' }: Suc
     }).join('');
   };
 
+  /** Eine Zeile statt Treffern: solange der Index lädt oder wenn er ausbleibt. */
+  const melde = (text: string) => {
+    auswahl = -1;
+    input.removeAttribute('aria-activedescendant');
+    hinweis?.setAttribute('hidden', '');
+    liste.removeAttribute('hidden');
+    liste.innerHTML = `<li class="grh-suche__leer">${esc(text)}</li>`;
+  };
+
   const lauf = async () => {
     const frage = input.value.trim();
     if (frage.length < 2) { zeige([], ''); return; }
-    const treffer = await suchen(frage);
+    // Bei schwachem Netz dauert der Index einen Moment. Ohne diese Zeile
+    // tippt man und es passiert sichtbar nichts.
+    if (!index) melde('Suche wird geladen …');
+    let treffer: Eintrag[];
+    try {
+      treffer = await suchen(frage);
+    } catch {
+      if (input.value.trim() === frage) melde('Die Suche ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.');
+      return;
+    }
     // Nur anzeigen, wenn die Eingabe inzwischen nicht weitergegangen ist
     if (input.value.trim() === frage) zeige(treffer, frage);
   };

@@ -1,5 +1,6 @@
 ---
 import GrhIcon from '../primitives/GrhIcon.astro';
+import { kleinesBild } from '../../lib/bild';
 
 interface CTA { label: string; href: string; variant?: 'primary' | 'secondary' | 'ghost' }
 interface Props {
@@ -18,14 +19,17 @@ interface Props {
 }
 const { eyebrow, title, subtitle, ctas = [], logo, logoAlt = '', bild, variante = 'standard', datum } = Astro.props;
 
+/* Bild der Adventskarte verkleinert (lib/bild.ts), dargestellt rund 280 px breit. */
+const adventBild = variante === 'advent' ? await kleinesBild(bild) : null;
+
 // Reduce auf einen Primary-CTA — der Slot soll kein Buffet sein
 const primary = ctas[0];
 ---
 {variante === 'advent' ? (
 <a class="grh-advent grh-reveal" href={primary?.href ?? '#'}>
-  {bild && (
+  {adventBild && (
     <span class="grh-advent__bild" aria-hidden="true">
-      <img src={bild} alt="" width="900" height="412" loading="eager" decoding="async" />
+      <img src={adventBild.src} srcset={adventBild.srcset} sizes="(min-width: 980px) 340px, 80vw" alt="" width="900" height="412" loading="eager" decoding="async" />
       {[0, 1, 2, 3, 4, 5].map((i) => <span class="grh-advent__stern" style={`--i:${i}`}></span>)}
     </span>
   )}

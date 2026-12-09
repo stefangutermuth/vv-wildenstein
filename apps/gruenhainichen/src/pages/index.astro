@@ -18,11 +18,15 @@ import GrhIcon from '../components/primitives/GrhIcon.astro';
 
 import { getCurrentSeason } from '../lib/seasons';
 import { getNews } from '../lib/cms';
+import { kleineBilder } from '../lib/bild';
 import { findeHighlight, kurzTitel, zeitraum, vorschaubild } from '../lib/highlight';
 import { buildTeilnehmerProgramm } from '../lib/teilnehmer';
 
 const newsAll = await getNews();
 const newsCards = newsAll.filter((n) => n.category !== 'sperrung').slice(0, 10);
+/* Vorschaubilder verkleinert (lib/bild.ts): 120 px breit dargestellt. Der
+   unscharfe Hintergrund nimmt die winzige Fassung, die im HTML steckt. */
+const newsBilder = await kleineBilder(newsCards.map((n) => n.image), { max: 480 });
 const sperrungen = newsAll.filter((n) => n.category === 'sperrung').slice(0, 3);
 
 const categoryLabel: Record<string, string> = {
@@ -306,9 +310,9 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
             {newsCards.map((n) => (
               <li>
                 <a class="grh-newslist__item" href={n.href}>
-                  <span class="grh-newslist__media" data-cat={n.category} style={n.image ? `--news-img: url('${n.image}')` : undefined}>
+                  <span class="grh-newslist__media" data-cat={n.category} style={n.image && newsBilder.get(n.image)?.winzig ? `--news-img: url('${newsBilder.get(n.image)!.winzig}')` : undefined}>
                     {n.image
-                      ? <img src={n.image} alt={n.title} loading="lazy" decoding="async" />
+                      ? <img src={newsBilder.get(n.image)!.src} srcset={newsBilder.get(n.image)!.srcset} sizes="120px" alt={n.title} loading="lazy" decoding="async" />
                       : <span class="grh-newslist__fallback" aria-hidden="true"></span>}
                   </span>
                   <span class="grh-newslist__body">

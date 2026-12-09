@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import GrhPageHeader from '../../components/global/GrhPageHeader.astro';
 import { getEvents } from '../../lib/cms';
+import { kleineBilder } from '../../lib/bild';
 
 const events = await getEvents({ includePast: true });
 
@@ -41,6 +42,13 @@ type Enriched = typeof events[number] & {
   /** Veranstaltungsort, sonst der Ortsteil */
   place: string;
 };
+/* Plakate der kommenden Termine verkleinert (lib/bild.ts), es sind dieselben
+   wie auf der Startseite. Vergangene Termine sind zunächst ausgeblendet und
+   laden ihr Bild erst, wenn man sie einblendet; die bleiben beim Original,
+   sonst müsste jeder Bau rund 250 alte Plakate holen und umrechnen. */
+const kommend = (e: typeof events[number]) => (e.endDate ?? e.startDate).valueOf() >= startOfToday.valueOf();
+const plakate = await kleineBilder(events.filter(kommend).map((e) => e.image));
+
 const enriched: Enriched[] = events.map((e) => {
   const isPast = (e.endDate ?? e.startDate).valueOf() < startOfToday.valueOf();
   const y = e.startDate.getFullYear();
@@ -165,7 +173,16 @@ const defaultMonthKey = months.find((m) => m.key >= currentMonthKey)?.key ?? mon
                   data-month={e.monthKey}
                 >
                   <div class:list={['grh-ev-card__media', { 'is-empty': !e.image }]}>
-                    {e.image && <img src={e.image} alt="" loading="lazy" />}
+                    {e.image && (
+                      <img
+                        src={plakate.get(e.image)?.src ?? e.image}
+                        srcset={plakate.get(e.image)?.srcset}
+                        sizes="(min-width: 900px) 400px, (min-width: 600px) 50vw, 92vw"
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    )}
                     <div class="grh-ev-card__sheet" aria-hidden="true">
                       <span class="grh-ev-card__sheet-day">{e.startDate.getDate()}</span>
                       <span class="grh-ev-card__sheet-mon">{fmtMon.format(e.startDate).replace('.', '')}</span>

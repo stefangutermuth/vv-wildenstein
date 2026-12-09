@@ -1,5 +1,6 @@
 ---
 import GrhIcon from '../primitives/GrhIcon.astro';
+import { kleineBilder } from '../../lib/bild';
 
 interface Ortsteil {
   index: number;
@@ -20,6 +21,10 @@ const wappenFor = {
   gruenhainichen: '/images/wappen/gruenhainichen.png',
   waldkirchen:    '/images/wappen/waldkirchen.png',
 } as const;
+
+/* Fotos und Wappen verkleinert (lib/bild.ts). Die Wappen sind 46 px groß zu
+   sehen und wogen als PNG bis 217 KB. */
+const bilder = await kleineBilder([...items.map((o) => o.image), ...Object.values(wappenFor)]);
 ---
 <div class="grh-triptych">
   {items.map((o) => (
@@ -27,12 +32,12 @@ const wappenFor = {
       <a href={o.href} class="grh-triptych__link">
         <div class="grh-triptych__media">
           {o.image ? (
-            <img src={o.image} alt={`Eindruck aus ${o.name}`} loading="lazy" decoding="async" />
+            <img src={bilder.get(o.image)!.src} srcset={bilder.get(o.image)!.srcset} sizes="(min-width: 760px) 360px, 90vw" alt={`Eindruck aus ${o.name}`} loading="lazy" decoding="async" />
           ) : (
             <div class="grh-triptych__media-fallback" aria-hidden="true"></div>
           )}
           <span class="grh-triptych__icon" aria-hidden="true">
-            <img src={wappenFor[o.key]} alt="" loading="lazy" />
+            <img src={bilder.get(wappenFor[o.key])!.src} srcset={bilder.get(wappenFor[o.key])!.srcset} sizes="46px" alt="" loading="lazy" decoding="async" />
           </span>
         </div>
 

@@ -1,5 +1,6 @@
 ---
 import GrhButton from '../primitives/GrhButton.astro';
+import { kleinesBild } from '../../lib/bild';
 
 type Topic = 'wendt-kuehn' | 'schachdorf' | 'blaufarbenwerk';
 interface CTA { label: string; href: string; variant?: 'primary' | 'secondary' | 'ghost' }
@@ -21,6 +22,9 @@ const {
   topic, numeral, numeralLabel, eyebrow, title, body, pullQuote,
   facts = [], ctas = [], reverse = false, image, imageAlt = '',
 } = Astro.props;
+
+/* Foto verkleinert (lib/bild.ts), dargestellt bis 630 px breit. */
+const foto = await kleinesBild(image, { max: 1600 });
 ---
 <article class={`grh-spread2 grh-spread2--${topic} ${reverse ? 'is-reverse' : ''}`}>
   {/* Riesige Hintergrund-Numeral. Die frühere Beschriftung darunter
@@ -35,7 +39,7 @@ const {
 
   <div class="grh-spread2__media">
     {image ? (
-      <img src={image} alt={imageAlt} loading="lazy" decoding="async" />
+      <img src={foto!.src} srcset={foto!.srcset} sizes="(min-width: 900px) 640px, 90vw" alt={imageAlt} loading="lazy" decoding="async" />
     ) : (
       <div class="grh-spread2__media-fallback" aria-hidden="true"></div>
     )}
