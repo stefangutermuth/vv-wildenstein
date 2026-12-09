@@ -116,7 +116,9 @@ const netzAus = () => netzFehler >= 4;
 async function hole(adresse: string, kopfNur: boolean): Promise<{ version: string; daten?: Buffer } | null> {
   if (netzAus()) return null;
   const abbruch = new AbortController();
-  const wecker = setTimeout(() => abbruch.abort(), kopfNur ? 8000 : 30000);
+  // Großzügig: Der Bau bei GitHub holt von cms.vv-wildenstein.com nur mit wenigen
+  // hundert KB/s. Mit 30 s blieb am 09.12.2026 ein 3,2-MB-Plakat im Original.
+  const wecker = setTimeout(() => abbruch.abort(), kopfNur ? 15000 : 120000);
   try {
     const res = await fetch(adresse, { method: kopfNur ? 'HEAD' : 'GET', signal: abbruch.signal });
     if (!res.ok) {
