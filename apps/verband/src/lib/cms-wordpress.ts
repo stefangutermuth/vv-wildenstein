@@ -1166,6 +1166,10 @@ function fuehreLogoReihenZusammen(html: string): string {
     for (let k = spB.length - 1; k >= 0; k--) {
       neueReiheB = neueReiheB.slice(0, spB[k].start) + neu[k] + neueReiheB.slice(spB[k].ende);
     }
+    /* Als Kacheln kennzeichnen (prose.css): Die Wappen auf
+       /verband/feuerwehren waren unterschiedlich groß, Namen und Knöpfe
+       standen dadurch versetzt. Mit weiteren Wehren wird die Reihe länger. */
+    neueReiheB = neueReiheB.replace(/^(<div\b[^>]*\bclass=")/, '$1vv-logokarten ');
     out = out.slice(0, a.start) + out.slice(a.ende, b.start) + neueReiheB + out.slice(b.ende);
   }
   return out;
