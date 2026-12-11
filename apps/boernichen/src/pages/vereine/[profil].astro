@@ -24,11 +24,7 @@ const hasKontakt = !!(k.fuehrende_person || k.strasse_hausnummer || k.plz_ort ||
 // Kontaktkarte weglassen, wenn die Beschreibung die Kontaktdaten ohnehin schon enthält (sonst doppelt).
 const contentHasContact = !!(k.email && profile.contentHtml.includes(k.email));
 const showKontakt = hasKontakt && !contentHasContact;
-// Feuerwehr: das WP-Beitragsbild ist nur ein Screenshot → festes Wappen erzwingen (Override).
-const OVERRIDE_IMG: Record<string, string> = {
-  'feuerwehr-boernichen': '/images/vereine/feuerwehr-wappen.jpg',
-};
-const heroImg = OVERRIDE_IMG[profile.cptSlug] ?? profile.image;
+const heroImg = profile.image;
 ---
 <GrhPage
   title={profile.title}
