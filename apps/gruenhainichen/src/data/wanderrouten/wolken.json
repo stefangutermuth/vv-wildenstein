@@ -1,0 +1,38 @@
+[
+  {
+    "datei": "/images/wanderkarte/wolke-1.webp",
+    "breite": 521,
+    "hoehe": 368,
+    "art": "haufen"
+  },
+  {
+    "datei": "/images/wanderkarte/wolke-2.webp",
+    "breite": 807,
+    "hoehe": 368,
+    "art": "haufen"
+  },
+  {
+    "datei": "/images/wanderkarte/wolke-3.webp",
+    "breite": 598,
+    "hoehe": 498,
+    "art": "haufen"
+  },
+  {
+    "datei": "/images/wanderkarte/wolke-4.webp",
+    "breite": 839,
+    "hoehe": 498,
+    "art": "haufen"
+  },
+  {
+    "datei": "/images/wanderkarte/wolke-5.webp",
+    "breite": 640,
+    "hoehe": 595,
+    "art": "schleier"
+  },
+  {
+    "datei": "/images/wanderkarte/wolke-6.webp",
+    "breite": 640,
+    "hoehe": 563,
+    "art": "schleier"
+  }
+]

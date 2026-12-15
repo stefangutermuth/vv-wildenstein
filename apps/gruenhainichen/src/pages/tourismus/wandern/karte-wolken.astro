@@ -1,0 +1,1065 @@
+---
+/**
+ * Wanderkarte aus der Luft (Vorschau, nicht verlinkt, nicht indexiert).
+ *
+ * Bildschirmfüllendes Luftbild von oben, darüber ziehen Wolken. Ein Knopf
+ * öffnet die Karte: Die Wolken reißen auf, die Wege zeichnen sich ein.
+ *
+ * Das Luftbild (DOP20 des GeoSN, dl-de/by-2-0) und die Schummerung liegen
+ * als fertige Bilder auf dem eigenen Server, erzeugt von
+ * scripts/wanderkarte-luftbild.mjs. Beim Laden der Seite wird deshalb nichts
+ * von fremden Diensten geholt. Erst wer in der geöffneten Karte nah
+ * heranzoomt, lädt schärfere Kacheln vom Freistaat nach; die 3D-Ansicht holt
+ * zusätzlich Höhenkacheln (Mapzen, AWS).
+ *
+ * Die Wolken sind freigestellte KI-Bilder (scripts/wanderkarte-wolken.mjs).
+ * Routen und Punkte kommen aus src/data/wanderrouten/.
+ */
+import 'maplibre-gl/dist/maplibre-gl.css';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import GrhIcon from '../../../components/primitives/GrhIcon.astro';
+import schachwanderweg from '../../../data/wanderrouten/schachwanderweg.json';
+import bambiniwanderweg from '../../../data/wanderrouten/bambiniwanderweg.json';
+import suedschleife from '../../../data/wanderrouten/suedschleife.json';
+import waldkirchen from '../../../data/wanderrouten/waldkirchen.json';
+import muehlentour from '../../../data/wanderrouten/muehlentour.json';
+import pois from '../../../data/wanderrouten/pois.json';
+import orte from '../../../data/wanderrouten/orte.json';
+import luftbild from '../../../data/wanderrouten/luftbild.json';
+import wolken from '../../../data/wanderrouten/wolken.json';
+
+const routen = [schachwanderweg, bambiniwanderweg, muehlentour, suedschleife, waldkirchen];
+
+/* Beschriftungspunkt je Route: der Wegpunkt, der am weitesten von allen
+   anderen Routen entfernt liegt. Dort steht der Name frei. */
+const meter = (a: number[], b: number[]) => Math.hypot((a[0] - b[0]) * 70400, (a[1] - b[1]) * 111200);
+const anker = (r: (typeof routen)[number]) => {
+  const andere = routen.filter((x) => x.id !== r.id).flatMap((x) => x.coords.filter((_, i) => i % 3 === 0));
+  let bester = r.coords[0];
+  let weit = -1;
+  r.coords.forEach((c, i) => {
+    if (i % 2) return;
+    let min = Infinity;
+    for (const o of andere) { const d = meter(c, o); if (d < min) min = d; }
+    if (min > weit) { weit = min; bester = c; }
+  });
+  return bester;
+};
+
+const zahl = (n: number) => n.toLocaleString('de-DE');
+const art = (typ: string) => typ.split(' · ')[0];
+const kartenDaten = {
+  routen: routen.map((r) => ({
+    id: r.id, name: r.name, kurzname: r.kurzname, farbe: r.farbe, coords: r.coords, elev: r.elev,
+    km: r.km, minHoehe: r.minHoehe, art: art(r.typ), anker: anker(r),
+  })),
+  pois,
+  orte,
+  /* Flüsse stehen nicht in orte.json, weil die anderen Karten sie nicht zeigen. */
+  fluesse: [
+    { name: 'Flöha', lon: 13.1615, lat: 50.78 },
+    { name: 'Zschopau', lon: 13.0865, lat: 50.76 },
+  ],
+  luftbild,
+  wolken,
+};
+
+const schwierigkeitLabel: Record<string, string> = { leicht: 'Leicht', mittel: 'Mittel', anspruchsvoll: 'Anspruchsvoll' };
+---
+<BaseLayout
+  title="Wanderkarte aus der Luft (Vorschau) · Grünhainichen"
+  description="Die Wanderwege rund um Grünhainichen, Borstendorf und Waldkirchen von oben: Luftbildkarte mit Höhenprofil, GPX und Sehenswürdigkeiten."
+  header="compact"
+  noindex
+>
+  <section class="wk" data-wk data-zustand="hero" data-tafel="zu">
+    <div class="wk__buehne" data-wk-buehne>
+      <div class="wk__karte" data-wk-karte role="region" aria-label="Luftbildkarte der Wanderwege"></div>
+      <div class="wk__wolken" data-wk-wolken aria-hidden="true"></div>
+      <div class="wk__rand" aria-hidden="true"></div>
+
+      <div class="wk__hero" data-wk-hero>
+        <div class="wk__hero-innen">
+          <h1 class="wk__titel"><span>Natur erleben.</span> <span>Schritt für Schritt.</span></h1>
+          <p class="wk__lead">Wälder, Wiesen und weite Blicke rund um Grünhainichen, Borstendorf und Waldkirchen. Die Karte zeigt alle Wanderwege von oben.</p>
+          <button type="button" class="wk__los" data-wk-oeffnen>
+            <span>Hier starten</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </button>
+          <p class="wk__wink">Ein Klick öffnet die Karte</p>
+        </div>
+      </div>
+
+      <div class="wk__bedienung" data-wk-bedienung inert>
+        <div class="wk__werkzeug">
+          <button type="button" class="wk__knopf wk__knopf--text" data-wk-dim aria-pressed="false" title="Gelände in 3D zeigen">3D</button>
+          <button type="button" class="wk__knopf wk__knopf--zoom" data-wk-zoom="1" aria-label="Näher heran">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+          <button type="button" class="wk__knopf wk__knopf--zoom" data-wk-zoom="-1" aria-label="Weiter weg">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+          </button>
+          <button type="button" class="wk__kompass" data-wk-kompass aria-label="Karte nach Norden ausrichten" title="Nach Norden ausrichten">
+            <span class="wk__kompass-n" aria-hidden="true">N</span>
+            <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" data-wk-nadel>
+              <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="1 3.4" opacity="0.85" />
+              <path d="M32 18l7 22-7-5-7 5z" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+
+        <nav class="wk__leiste" aria-label="Wanderwege auf der Karte">
+          <ul class="wk__wege">
+            {routen.map((r, i) => (
+              <li>
+                <button type="button" class="wk__weg" data-wk-route={r.id} aria-pressed="false" title={r.kurzname}>
+                  <span class="wk__nr" style={`background:${r.farbe}`}>{i + 1}</span>
+                  <span class="wk__weg-name">{r.kurzname}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" class="wk__zu" data-wk-schliessen>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            <span>Karte schließen</span>
+          </button>
+        </nav>
+        <p class="wk__tipp">
+          <span class="wk__tipp-maus">Ziehen zum Verschieben · Rechte Maustaste zum Drehen · Mausrad zum Zoomen</span>
+          <span class="wk__tipp-finger">Ziehen zum Verschieben · Zwei Finger zum Zoomen</span>
+        </p>
+
+        <aside class="wk__tafel" data-wk-tafel aria-label="Ausgewählter Wanderweg" hidden>
+          <div class="wk__tafel-kopf">
+            <button type="button" class="wk__zurueck" data-wk-alle>
+              <GrhIcon name="arrow-left" size={16} /> Alle Wege
+            </button>
+          </div>
+          <div class="wk__tafel-inhalt" data-wk-tafel-inhalt tabindex="-1">
+            {routen.map((r, i) => (
+              <article class="wk__detail" data-wk-detail={r.id} hidden>
+                <header class="wk__detail-kopf">
+                  <span class="wk__ort"><span class="wk__nr" style={`background:${r.farbe}`}>{i + 1}</span>{r.ortsteil} · {r.typ}</span>
+                  <h2 class="wk__detail-name">{r.name}</h2>
+                </header>
+                <dl class="wk__kenn">
+                  <div><dt>Länge</dt><dd>{zahl(r.km)} km</dd></div>
+                  <div><dt>Dauer</dt><dd>{r.dauer}</dd></div>
+                  <div><dt>Aufstieg</dt><dd>{r.aufstieg} hm</dd></div>
+                  <div><dt>Anspruch</dt><dd>{schwierigkeitLabel[r.schwierigkeit]}</dd></div>
+                </dl>
+                <p class="wk__kurz">{r.kurz}</p>
+                <figure class="wk__profil">
+                  <svg viewBox="0 0 320 90" preserveAspectRatio="none" data-wk-profil={r.id} aria-label={`Höhenprofil ${r.name}`} role="img"></svg>
+                  <figcaption><span>{r.minHoehe} m</span><span>Auf {r.aufstieg} hm · Ab {r.abstieg} hm</span><span>{r.maxHoehe} m</span></figcaption>
+                </figure>
+                <div class="wk__aktionen">
+                  <a class="wk__btn wk__btn--voll" href={r.gpx} download>GPX laden</a>
+                  <a class="wk__btn" href={`https://www.google.com/maps/dir/?api=1&destination=${r.coords[0][1]},${r.coords[0][0]}`} target="_blank" rel="noopener">Anfahrt</a>
+                  {r.outdooractive && <a class="wk__btn" href={r.outdooractive} target="_blank" rel="noopener">Outdooractive</a>}
+                  <button type="button" class="wk__btn" data-wk-flug={r.id} aria-pressed="false">Rundflug</button>
+                </div>
+                <p class="wk__text">{r.beschreibung}</p>
+                <ul class="wk__fakten">
+                  <li><span class="wk__fakt-icon"><GrhIcon name="flag" size={16} /></span><span><b>Start</b>{r.start}</span></li>
+                  <li><span class="wk__fakt-icon"><GrhIcon name="car" size={16} /></span><span><b>Parken</b>{r.parken}</span></li>
+                  <li><span class="wk__fakt-icon"><GrhIcon name="bus" size={16} /></span><span><b>Bus und Bahn</b>{r.oepnv}</span></li>
+                  <li><span class="wk__fakt-icon"><GrhIcon name="hiking" size={16} /></span><span><b>Markierung</b>{r.markierung}</span></li>
+                  <li><span class="wk__fakt-icon"><GrhIcon name="footprints" size={16} /></span><span><b>Untergrund</b>{r.untergrund}</span></li>
+                </ul>
+                <div class="wk__highlights">
+                  <h3>Nicht verpassen</h3>
+                  <ul>{r.highlights.map((h: string) => <li>{h}</li>)}</ul>
+                </div>
+                <p class="wk__hinweis">{r.hinweis}</p>
+              </article>
+            ))}
+          </div>
+        </aside>
+      </div>
+
+      <div class="wk__fallback" data-wk-fallback hidden>
+        <p>Die Karte braucht einen Browser mit WebGL. Alle Wege stehen weiter unten als Liste, die <a href="/tourismus/wandern/karte/">flache Karte</a> läuft ohne.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wk-liste" aria-labelledby="wk-liste-titel">
+    <div class="grh-container">
+      <h2 class="wk-liste__titel" id="wk-liste-titel">Alle Wege im Überblick</h2>
+      <ul class="wk-liste__zeilen">
+        {routen.map((r, i) => (
+          <li class="wk-liste__zeile">
+            <span class="wk__nr" style={`background:${r.farbe}`}>{i + 1}</span>
+            <a class="wk-liste__weg" href={`#${r.id}`} data-wk-zeige={r.id}>
+              <span class="wk-liste__name">{r.name}</span>
+              <span class="wk-liste__ort">{r.ortsteil} · {r.typ} · {schwierigkeitLabel[r.schwierigkeit]}</span>
+            </a>
+            <span class="wk-liste__werte">
+              <span>{zahl(r.km)} km</span>
+              <span>{r.dauer}</span>
+              <span>{r.aufstieg} hm</span>
+            </span>
+            <a class="wk-liste__gpx" href={r.gpx} download aria-label={`GPX für ${r.name} laden`}>GPX</a>
+          </li>
+        ))}
+      </ul>
+      <p class="wk__quelle">Luftbild © <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">GeoSN, dl-de/by-2-0</a>, farblich bearbeitet · Gelände: Mapzen/AWS Terrain Tiles · Wege und Ortsnamen © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a> (ODbL) · Themenwege: Tourdaten der Gemeinde über Outdooractive · Muster-Routen: OpenStreetMap, Höhen EU-DEM über Open Topo Data · Wolken: mit KI erzeugte Grafik. Die Seite lädt zunächst nur eigene Bilder. Wer in der Karte nah heranzoomt, ruft schärfere Luftbildkacheln beim Freistaat Sachsen ab, die 3D-Ansicht zusätzlich Höhenkacheln bei AWS; dabei wird die IP-Adresse übertragen. Vorschau mit {routen.length} Routen, nicht verlinkt, für Suchmaschinen gesperrt. Andere Fassungen: <a href="/tourismus/wandern/karte-3d/">3D-Karte</a>, <a href="/tourismus/wandern/karte/">flache Karte</a>.</p>
+    </div>
+  </section>
+
+  <script type="application/json" id="wk-daten" set:html={JSON.stringify(kartenDaten)} />
+</BaseLayout>
+
+<script>
+  import maplibregl from 'maplibre-gl';
+
+  type Route = { id: string; name: string; kurzname: string; farbe: string; coords: [number, number][]; elev: (number | null)[]; km: number; minHoehe: number; art: string; anker: [number, number] };
+  type Poi = { id: string; name: string; art: string; lat: number; lon: number; text: string };
+  type Ort = { name: string; lat: number; lon: number; stufe: number };
+  type Bild = { grenzen: [number, number, number, number]; ecken: [[number, number], [number, number], [number, number], [number, number]] };
+  type Daten = {
+    routen: Route[]; pois: Poi[]; orte: Ort[]; fluesse: { name: string; lon: number; lat: number }[];
+    luftbild: { innen: Bild; aussen: Bild }; wolken: { datei: string; breite: number; hoehe: number; art: string }[];
+  };
+
+  const wurzel = document.querySelector<HTMLElement>('[data-wk]');
+  const buehne = document.querySelector<HTMLElement>('[data-wk-buehne]');
+  const kartenEl = document.querySelector<HTMLElement>('[data-wk-karte]');
+  const roh = document.getElementById('wk-daten')?.textContent;
+  const webgl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
+
+  if (wurzel && buehne && kartenEl && roh && webgl) {
+    starte(wurzel, buehne, kartenEl, JSON.parse(roh) as Daten);
+  } else {
+    document.querySelector('[data-wk-fallback]')?.removeAttribute('hidden');
+    document.querySelector('[data-wk-hero]')?.setAttribute('hidden', '');
+  }
+
+  function starte(wurzel: HTMLElement, buehne: HTMLElement, kartenEl: HTMLElement, daten: Daten) {
+    const ruhig = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const schmal = () => buehne.clientWidth <= 760;
+    const weich = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const stufe = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const misch = (a: number, b: number, t: number) => a + (b - a) * t;
+    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, klasse: string, text?: string) => {
+      const e = document.createElement(tag); e.className = klasse; if (text !== undefined) e.textContent = text; return e;
+    };
+    /** Läuft von 0 bis 1 und ruft dabei schritt auf. Gibt eine Funktion zum Abbrechen zurück. */
+    function lauf(dauer: number, schritt: (t: number) => void, fertig?: () => void) {
+      if (ruhig || dauer <= 0) { schritt(1); fertig?.(); return () => {}; }
+      const start = performance.now();
+      let id = 0;
+      const bild = (jetzt: number) => {
+        const t = Math.min(1, (jetzt - start) / dauer);
+        schritt(t);
+        if (t < 1) id = requestAnimationFrame(bild); else fertig?.();
+      };
+      id = requestAnimationFrame(bild);
+      return () => cancelAnimationFrame(id);
+    }
+
+    /* === Karte ========================================================== */
+    const [iw, isued, io, inord] = daten.luftbild.innen.grenzen;
+    const [aw, asued, ao, anord] = daten.luftbild.aussen.grenzen;
+    const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
+    const latVon = (y: number) => ((2 * Math.atan(Math.exp(y * 2 * Math.PI)) - Math.PI / 2) * 180) / Math.PI;
+    const MITTE: [number, number] = [(iw + io) / 2, latVon((mercY(isued) + mercY(inord)) / 2)];
+    /* Hero: so nah, dass das scharfe innere Luftbild die Bühne ganz füllt. */
+    const heroKamera = () => {
+      /* So weit oben wie möglich: Das äußere Luftbild füllt die Bühne gerade
+         noch. Beim Öffnen fliegt die Kamera von dort hinunter unter die Wolken. */
+      const bx = ((ao - aw) / 360) * 512, by = (mercY(anord) - mercY(asued)) * 512;
+      return { center: MITTE, zoom: Math.max(Math.log2(buehne.clientWidth / bx), Math.log2(buehne.clientHeight / by)) + 0.1, bearing: 0, pitch: 0 };
+    };
+    /* Gemeinsamer Farbton für alle Luftbild-Ebenen. Die Befliegung stammt aus
+       dem zeitigen Frühjahr und ist grau-braun; hier wird sie satter, etwas
+       kontrastreicher und einen Hauch wärmer im Grün. */
+    const TON = { 'raster-saturation': 0.3, 'raster-contrast': 0.2, 'raster-brightness-max': 0.97, 'raster-brightness-min': 0.02, 'raster-hue-rotate': 7, 'raster-fade-duration': 0 };
+    const gross = Math.max(buehne.clientWidth, buehne.clientHeight) * Math.min(window.devicePixelRatio || 1, 2) > 1700;
+
+    const map = new maplibregl.Map({
+      container: kartenEl,
+      style: {
+        version: 8,
+        sources: {
+          aussen: { type: 'image', url: '/images/wanderkarte/luftbild-aussen.webp', coordinates: daten.luftbild.aussen.ecken },
+          innen: { type: 'image', url: `/images/wanderkarte/luftbild-innen-${gross ? 4096 : 2048}.webp`, coordinates: daten.luftbild.innen.ecken },
+          relief: { type: 'image', url: '/images/wanderkarte/relief.webp', coordinates: daten.luftbild.aussen.ecken },
+        },
+        layers: [
+          { id: 'grund', type: 'background', paint: { 'background-color': '#132A20' } },
+          { id: 'aussen', type: 'raster', source: 'aussen', paint: TON },
+          { id: 'innen', type: 'raster', source: 'innen', paint: TON },
+          { id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 0 } },
+        ],
+        sky: { 'sky-color': '#9FB7BF', 'horizon-color': '#D5DDD6', 'fog-color': '#C9D3CB', 'fog-ground-blend': 0.55, 'horizon-fog-blend': 0.8, 'sky-horizon-blend': 0.7, 'atmosphere-blend': 0.6 },
+      } as any,
+      ...heroKamera(),
+      maxBounds: [[aw, asued], [ao, anord]],
+      minZoom: 10.2,
+      maxZoom: 17.5,
+      maxPitch: 68,
+      attributionControl: false,
+      fadeDuration: 0,
+    });
+    if (import.meta.env.DEV) (window as any).__wk = map; // nur beim Entwickeln, zum Abstimmen der Farben
+    const griffe = [map.scrollZoom, map.boxZoom, map.dragRotate, map.dragPan, map.keyboard, map.doubleClickZoom, map.touchZoomRotate, map.touchPitch];
+    const bedienbar = (an: boolean) => griffe.forEach((g) => (an ? g.enable() : g.disable()));
+    bedienbar(false);
+
+    let zustand: 'hero' | 'karte' = 'hero';
+    let aktiv: string | null = null;
+    let dreiD = false;
+    let gezeichnet = false;
+    let wegeDa = false; // Routen-Ebenen sind angelegt (erst nach dem Laden der Karte)
+    const marken: { m: maplibregl.Marker; zeige: (z: number) => boolean; knapp?: (z: number) => boolean }[] = [];
+
+    const bereit = () => buehne.classList.add('ist-bereit');
+    map.once('load', () => requestAnimationFrame(bereit));
+    window.setTimeout(bereit, 6000);
+
+    /* === Wolken ========================================================= */
+    const wolkenEl = document.querySelector<HTMLElement>('[data-wk-wolken]')!;
+    type Wolke = { el: HTMLElement; nx: number; ny: number; nx0: number; ny0: number; g: number; b: number; h: number; tiefe: number; deck: number; quote: number; stil: string };
+    /* Aufstellung: Bild, Lage (−1 bis 1 ist der Bühnenrand), Größe, Deckkraft,
+       Tiefe (schneller und stärkerer Versatz), Drehung, gespiegelt.
+       Die ersten Zeilen bilden das Bild beim Laden, der Rest zieht herein. */
+    const AUFSTELLUNG: [number, number, number, number, number, number, number, number][] = [
+      [3, -0.92, -0.34, 1.05, 0.95, 1.1, -6, 0],
+      [5, -0.86, 0.8, 1.3, 0.5, 0.8, 24, 0],
+      [0, -0.5, -0.9, 0.6, 0.9, 1.25, 10, 0],
+      [1, 0.84, -0.5, 0.92, 0.92, 1.0, 4, 1],
+      [3, 0.98, 0.42, 1.1, 0.9, 1.2, 8, 1],
+      [4, 0.78, 0.98, 1.25, 0.5, 0.85, -32, 0],
+      [2, 0.06, 0.98, 0.7, 0.85, 1.15, 0, 0],
+      [2, -0.16, -1.08, 0.66, 0.8, 0.95, 14, 1],
+      [0, 0.44, -1.0, 0.52, 0.85, 1.3, -12, 1],
+      [4, -1.16, -0.1, 1.4, 0.45, 0.75, 70, 0],
+      [5, 1.2, -0.2, 1.4, 0.45, 0.78, 150, 0],
+      [1, -1.45, 0.3, 0.9, 0.9, 1.05, -4, 0],
+      [0, -1.32, 0.96, 0.6, 0.88, 1.2, 6, 0],
+      [3, 1.5, -0.95, 0.95, 0.92, 1.1, -10, 0],
+      [2, 1.36, 0.02, 0.66, 0.84, 1.25, 8, 0],
+      [1, 0.02, 1.5, 0.86, 0.88, 1.0, 0, 1],
+      [3, -0.62, 1.46, 0.96, 0.9, 1.15, 12, 1],
+      [5, 0.3, -1.5, 1.4, 0.55, 0.85, 200, 0],
+    ];
+    const FELD = 1.55;
+    const WIND: [number, number] = [9.5, 2.6]; // Pixel je Sekunde bei Tiefe 1
+    let W = buehne.clientWidth, H = buehne.clientHeight;
+    let teil = 0; // 0 = Wolken geschlossen (Hero), 1 = aufgerissen (Karte)
+    let bezug = map.getZoom(); // Flughöhe des Heros: Dort stehen die Wolken in ihrer Grundgröße
+    let tauch = 1.3; // Zoomstufen vom Hero bis zur Karte, danach ist man unter den Wolken
+    const wolkenListe: Wolke[] = AUFSTELLUNG.slice(0, schmal() ? 12 : AUFSTELLUNG.length).map(([bild, nx, ny, g, deck, tiefe, dreh, spiegel]) => {
+      const quelle = daten.wolken[bild];
+      const e = el('div', `wk__wolke wk__wolke--${quelle.art}`);
+      const schatten = document.createElement('img'); schatten.className = 'wk__wolke-schatten';
+      const oben = document.createElement('img'); oben.className = 'wk__wolke-bild';
+      for (const i of [schatten, oben]) { i.src = quelle.datei; i.alt = ''; i.decoding = 'async'; i.draggable = false; }
+      e.append(schatten, oben);
+      wolkenEl.append(e);
+      return { el: e, nx, ny, nx0: nx, ny0: ny, g, b: 0, h: 0, tiefe, deck, quote: quelle.hoehe / quelle.breite, stil: `rotate(${dreh}deg) scaleX(${spiegel ? -1 : 1})` };
+    });
+    function messe() {
+      W = buehne.clientWidth; H = buehne.clientHeight;
+      const basis = Math.max(W, H) * 0.5;
+      for (const w of wolkenListe) {
+        w.b = Math.round(w.g * basis); w.h = Math.round(w.b * w.quote);
+        w.el.style.width = `${w.b}px`; w.el.style.height = `${w.h}px`;
+      }
+    }
+    function zeichneWolken(dt: number) {
+      /* Freie Mitte für die Schrift. Auf dem Telefon reicht der Text über die
+         ganze Breite, dort bleiben die Wolken oben und unten. */
+      const hoch = W < H * 0.8;
+      const zx = misch(hoch ? 1.0 : 0.34, 1.12, teil), zy = misch(hoch ? 0.6 : 0.44, 1.04, teil);
+      const schub = 1 + 0.1 * teil;
+      for (const w of wolkenListe) {
+        if (dt) { w.nx += (WIND[0] * w.tiefe * dt) / (W / 2); w.ny += (WIND[1] * w.tiefe * dt) / (H / 2); }
+        const ex = FELD + w.b / W, ey = FELD + w.h / H;
+        if (!Number.isFinite(w.nx) || !Number.isFinite(w.ny)) { w.nx = w.nx0; w.ny = w.ny0; }
+        if (w.nx > ex || w.nx < -ex) w.nx = ((((w.nx + ex) % (2 * ex)) + 2 * ex) % (2 * ex)) - ex;
+        if (w.ny > ey || w.ny < -ey) w.ny = ((((w.ny + ey) % (2 * ey)) + 2 * ey) % (2 * ey)) - ey;
+        const px = w.nx * (W / 2) * schub, py = w.ny * (H / 2) * schub;
+        /* Freie Mitte: Wolken lösen sich auf, je näher sie der Bildmitte kommen. */
+        const d = Math.hypot(px / (zx * (W / 2) + w.b * 0.46), py / (zy * (H / 2) + w.h * 0.46));
+        const o = w.deck * stufe(0.62, 1.1, d);
+        if (o < 0.01) { if (w.el.style.visibility !== 'hidden') w.el.style.visibility = 'hidden'; continue; }
+        if (w.el.style.visibility) w.el.style.visibility = '';
+        w.el.style.opacity = o.toFixed(3);
+        w.el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) ${w.stil}`;
+      }
+      /* Zoom: Wer näher herangeht, taucht unter die Wolken. */
+      const dz = map.getZoom() - bezug;
+      wolkenEl.style.transform = `scale(${Math.min(6, Math.max(0.6, Math.pow(2, dz * 1.7))).toFixed(4)})`;
+      wolkenEl.style.opacity = (1 - stufe(0.45 * tauch, 0.95 * tauch, dz)).toFixed(3);
+    }
+    /* Die Wolken hängen über dem Gelände: Beim Verschieben und Drehen der
+       Karte wandern sie mit, etwas schneller als der Boden. */
+    let alteMitte = map.getCenter(), alteDrehung = map.getBearing();
+    map.on('move', () => {
+      /* Bei geneigter Karte kann der alte Mittelpunkt hinter dem Horizont
+         landen, dann liefert project() riesige Werte: begrenzen. */
+      const p = map.project(alteMitte);
+      const grenze = (v: number, max: number) => (Number.isFinite(v) ? Math.min(max, Math.max(-max, v)) : 0);
+      const dx = grenze(p.x - W / 2, W), dy = grenze(p.y - H / 2, H);
+      const winkel = ((map.getBearing() - alteDrehung) * Math.PI) / 180;
+      const c = Math.cos(winkel), s = Math.sin(winkel);
+      if (Math.abs(dx) + Math.abs(dy) > 0.01 || winkel !== 0) {
+        for (const w of wolkenListe) {
+          const f = 1 + 0.16 * w.tiefe;
+          let x = w.nx * (W / 2) + dx * f, y = w.ny * (H / 2) + dy * f;
+          if (winkel !== 0) { const rx = x * c + y * s, ry = -x * s + y * c; x = rx; y = ry; }
+          w.nx = x / (W / 2); w.ny = y / (H / 2);
+        }
+      }
+      alteMitte = map.getCenter(); alteDrehung = map.getBearing();
+      if (ruhig || !laeuft) zeichneWolken(0);
+    });
+    let laeuft = false, rahmen = 0, zuletzt = 0, imBild = true;
+    const takt = (jetzt: number) => {
+      const dt = Math.min(0.05, (jetzt - zuletzt) / 1000); zuletzt = jetzt;
+      zeichneWolken(dt);
+      rahmen = requestAnimationFrame(takt);
+    };
+    const wetter = () => {
+      const soll = !ruhig && imBild && !document.hidden;
+      if (soll && !laeuft) { laeuft = true; zuletzt = performance.now(); rahmen = requestAnimationFrame(takt); }
+      else if (!soll && laeuft) { laeuft = false; cancelAnimationFrame(rahmen); }
+    };
+    new IntersectionObserver(([e]) => { imBild = e.isIntersecting; wetter(); }).observe(buehne);
+    document.addEventListener('visibilitychange', wetter);
+    messe(); zeichneWolken(0); wetter();
+
+    let stoppTeil = () => {};
+    function wolkenAuf(ziel: number, dauer: number) {
+      stoppTeil();
+      const t0 = teil;
+      stoppTeil = lauf(dauer, (t) => { teil = misch(t0, ziel, weich(t)); if (ruhig) zeichneWolken(0); });
+    }
+
+    /* === Routen und Marken ============================================== */
+    const KLAR = 'rgba(0,0,0,0)';
+    const bis = (farbe: string, t: number) => ['step', ['line-progress'], farbe, Math.min(0.9999, Math.max(0.0001, t)), KLAR];
+    const breite = (a: number, b: number) => ['interpolate', ['linear'], ['zoom'], 11, a, 15, b];
+    const LAGEN: [string, (r: Route) => string, number, number][] = [
+      ['saum', () => '#06110C', 7, 13],
+      ['rand', () => '#FAF7F1', 3.6, 6.6],
+      ['weg', (r) => r.farbe, 2.2, 4.6],
+    ];
+
+    /* Schilder ganz im Osten zeigen nach links, sonst ragen sie aus dem Bild. */
+    const laengen = daten.routen.flatMap((r) => r.coords.map((c) => c[0]));
+    const ostKante = Math.max(...laengen) - (Math.max(...laengen) - Math.min(...laengen)) * 0.06;
+
+    map.on('load', () => {
+      for (const [nr, r] of daten.routen.entries()) {
+        map.addSource(`r-${r.id}`, { type: 'geojson', lineMetrics: true, data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: r.coords } } });
+        for (const [name, farbe, a, b] of LAGEN) {
+          map.addLayer({
+            id: `${name}-${r.id}`, type: 'line', source: `r-${r.id}`,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': farbe(r), 'line-width': breite(a, b), 'line-gradient': bis(farbe(r), 0),
+              ...(name === 'saum' ? { 'line-blur': 5, 'line-opacity': 0.6 } : name === 'rand' ? { 'line-opacity': 0.92 } : {}),
+            },
+          } as any);
+        }
+        /* Unsichtbare breite Linie, damit der Weg mit Finger und Maus zu treffen ist. */
+        map.addLayer({ id: `griff-${r.id}`, type: 'line', source: `r-${r.id}`, paint: { 'line-width': 22, 'line-opacity': 0 } });
+        map.on('click', `griff-${r.id}`, () => { if (zustand === 'karte') waehle(r.id); });
+        map.on('mouseenter', `griff-${r.id}`, () => { if (zustand === 'karte') { map.getCanvas().style.cursor = 'pointer'; hebe(r.id); } });
+        map.on('mouseleave', `griff-${r.id}`, () => { map.getCanvas().style.cursor = ''; hebe(aktiv); });
+
+        /* Namensschild am freien Punkt der Route */
+        const links = r.anker[0] > ostKante;
+        const schild = el('button', `wk-marke${links ? ' wk-marke--links' : ''}`); schild.type = 'button'; schild.style.setProperty('--f', r.farbe);
+        const text = el('span', 'wk-marke__text');
+        const meta = el('span', 'wk-marke__meta');
+        meta.append(el('span', 'wk-marke__art', r.art), document.createTextNode(`${r.km.toLocaleString('de-DE')} km`));
+        text.append(el('span', 'wk-marke__name', r.kurzname), meta);
+        schild.append(el('span', 'wk-marke__punkt', String(nr + 1)), text);
+        schild.setAttribute('aria-label', `${r.kurzname}, ${r.art}, ${r.km.toLocaleString('de-DE')} km`);
+        schild.addEventListener('click', () => waehle(r.id));
+        marken.push({
+          m: new maplibregl.Marker({ element: schild, anchor: links ? 'right' : 'left', offset: [links ? 18 : -18, 0] }).setLngLat(r.anker).addTo(map),
+          zeige: () => true,
+          /* Auf dem Telefon liegen die Wege dicht beieinander: Namen erst nah dran. Ist ein Weg gewählt, steht sein Name in der Tafel. */
+          knapp: (z) => schmal() && (z < 13.3 || aktiv !== null),
+        });
+        const start = el('span', 'wk-start'); start.style.setProperty('--f', r.farbe); start.title = `Start: ${r.name}`;
+        marken.push({ m: new maplibregl.Marker({ element: start, anchor: 'center' }).setLngLat(r.coords[0]).addTo(map), zeige: (z) => z >= 12.2 });
+      }
+
+      /* Sehenswürdigkeiten */
+      const ICON: Record<string, string> = {
+        aussicht: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+        kultur: '<path d="M4 21V9l8-6 8 6v12"/><path d="M9 21v-6h6v6"/>',
+        muehle: '<circle cx="12" cy="12" r="3"/><path d="M12 2v7M12 15v7M2 12h7M15 12h7M5 5l5 5M14 14l5 5M19 5l-5 5M10 14l-5 5"/>',
+        baden: '<path d="M2 16c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><path d="M2 20c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><circle cx="16" cy="6" r="2"/>',
+        parken: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>',
+      };
+      for (const p of daten.pois) {
+        const d = el('button', 'wk-poi'); d.type = 'button'; d.setAttribute('aria-label', p.name);
+        d.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[p.art] ?? ICON.kultur}</svg>`;
+        const inhalt = el('div', 'wk-popup__inhalt'); inhalt.append(el('strong', '', p.name), el('p', '', p.text));
+        const popup = new maplibregl.Popup({ offset: 16, closeButton: false, className: 'wk-popup', maxWidth: '250px' }).setDOMContent(inhalt);
+        marken.push({ m: new maplibregl.Marker({ element: d, anchor: 'center' }).setLngLat([p.lon, p.lat]).setPopup(popup).addTo(map), zeige: (z) => z >= 13.1 || aktiv !== null });
+      }
+      /* Ortsnamen und Flüsse */
+      for (const o of daten.orte) {
+        marken.push({
+          m: new maplibregl.Marker({ element: el('span', `wk-ort wk-ort--${o.stufe}`, o.name), anchor: 'center' }).setLngLat([o.lon, o.lat]).addTo(map),
+          zeige: (z) => o.stufe === 1 || (o.stufe === 2 && z >= 11.2) || (o.stufe === 3 && z >= 13),
+        });
+      }
+      for (const f of daten.fluesse) {
+        marken.push({ m: new maplibregl.Marker({ element: el('span', 'wk-ort wk-ort--fluss', f.name), anchor: 'center' }).setLngLat([f.lon, f.lat]).addTo(map), zeige: (z) => z >= 11.6 });
+      }
+      zeigeMarken();
+      map.on('zoom', zeigeMarken);
+      wegeDa = true;
+
+      const wunsch = location.hash.replace('#', '');
+      if (daten.routen.some((r) => r.id === wunsch)) { oeffne(true); waehle(wunsch); }
+    });
+
+    function zeigeMarken() {
+      const z = map.getZoom();
+      for (const { m, zeige, knapp } of marken) {
+        m.getElement().classList.toggle('ist-weg', !zeige(z));
+        if (knapp) m.getElement().classList.toggle('ist-knapp', knapp(z));
+      }
+    }
+
+    /** Die Wege zeichnen sich nacheinander ein, als würde jemand sie ablaufen. */
+    const zeichner: (() => void)[] = [];
+    function zeichneWege(sofort: boolean) {
+      if (gezeichnet) return;
+      gezeichnet = true;
+      daten.routen.forEach((r, i) => {
+        const setze = (t: number) => { for (const [name, farbe] of LAGEN) map.setPaintProperty(`${name}-${r.id}`, 'line-gradient', bis(farbe(r), t)); };
+        setze(sofort ? 1 : 0);
+        if (sofort) return;
+        const warte = window.setTimeout(() => zeichner.push(lauf(1500 + r.km * 45, (t) => setze(weich(t)))), 1700 + i * 230);
+        zeichner.push(() => window.clearTimeout(warte));
+      });
+      hebe(aktiv);
+    }
+    /** Beim Schließen verschwinden die Wege wieder, das Luftbild steht dann für sich. */
+    function loescheWege() {
+      zeichner.splice(0).forEach((stopp) => stopp());
+      gezeichnet = false;
+      for (const r of daten.routen) for (const [name] of LAGEN) if (map.getLayer(`${name}-${r.id}`)) map.setPaintProperty(`${name}-${r.id}`, 'line-opacity', 0);
+    }
+
+    function hebe(id: string | null) {
+      if (zustand !== 'karte') return;
+      for (const r of daten.routen) {
+        if (!map.getLayer(`weg-${r.id}`)) continue;
+        const an = id === null || id === r.id, stark = id === r.id ? 1.4 : 1;
+        map.setPaintProperty(`weg-${r.id}`, 'line-opacity', an ? 1 : 0.4);
+        map.setPaintProperty(`rand-${r.id}`, 'line-opacity', an ? 0.92 : 0.22);
+        map.setPaintProperty(`saum-${r.id}`, 'line-opacity', an ? 0.6 : 0.2);
+        for (const [name, , a, b] of LAGEN) map.setPaintProperty(`${name}-${r.id}`, 'line-width', breite(a * stark, b * stark));
+      }
+    }
+
+    /* === Kamera ========================================================= */
+    const grenzen = (rs: Route[]) => {
+      const b = new maplibregl.LngLatBounds(rs[0].coords[0], rs[0].coords[0]);
+      for (const r of rs) for (const c of r.coords) b.extend(c);
+      return b;
+    };
+    const luft = () => {
+      if (schmal()) return aktiv ? { top: 70, left: 34, right: 34, bottom: Math.round(H * 0.62) } : { top: 60, left: 30, right: 30, bottom: 130 };
+      return aktiv ? { top: 90, left: 110, right: 470, bottom: 140 } : { top: 100, left: 120, right: 120, bottom: 150 };
+    };
+    const neigung = () => (dreiD ? 56 : 0);
+    function kameraFuer(rs: Route[]) {
+      const cam = map.cameraForBounds(grenzen(rs), { padding: luft(), bearing: 0, pitch: 0 });
+      return { center: cam?.center ?? MITTE, zoom: Math.min(15.2, cam?.zoom ?? 12.4), bearing: dreiD ? -16 : 0, pitch: neigung() };
+    }
+    function fahre(cam: { center: any; zoom: number; bearing: number; pitch: number }, dauer: number) {
+      flugStopp();
+      map.easeTo({ ...cam, duration: ruhig ? 0 : dauer, easing: weich, essential: true });
+    }
+
+    /* === Zustände ======================================================= */
+    const hero = document.querySelector<HTMLElement>('[data-wk-hero]')!;
+    const bedienung = document.querySelector<HTMLElement>('[data-wk-bedienung]')!;
+    const tafel = document.querySelector<HTMLElement>('[data-wk-tafel]')!;
+    const tafelInhalt = document.querySelector<HTMLElement>('[data-wk-tafel-inhalt]')!;
+    const wegKnoepfe = document.querySelectorAll<HTMLButtonElement>('[data-wk-route]');
+    const details = document.querySelectorAll<HTMLElement>('[data-wk-detail]');
+    let dopDa = false;
+
+    function oeffne(sofort = false) {
+      if (zustand === 'karte') return;
+      zustand = 'karte';
+      wurzel.dataset.zustand = 'karte';
+      hero.setAttribute('inert', ''); bedienung.removeAttribute('inert');
+      bedienbar(true);
+      const cam = kameraFuer(daten.routen);
+      const dauer = sofort ? 0 : 3000;
+      tauch = Math.max(0.6, cam.zoom - bezug);
+      fahre(cam, dauer);
+      /* Die Wolken weichen erst spät zur Seite: Vorher wachsen sie der Kamera
+         entgegen und ziehen vorbei, das ist der Flug durch die Wolkendecke. */
+      wolkenAuf(0.5, dauer);
+      /* Wer den Knopf drückt, bevor die Karte fertig geladen ist, bekommt die Wege danach. */
+      const wege = () => { if (zustand === 'karte') { zeichneWege(sofort); schaerfe(); } };
+      if (wegeDa) wege(); else map.once('load', wege);
+      if (!sofort) window.setTimeout(() => wegKnoepfe[0]?.focus({ preventScroll: true }), 900);
+    }
+    function schliesse() {
+      if (zustand === 'hero') return;
+      waehle(null, false);
+      const warDrei = dreiD;
+      if (warDrei) { dreiD = false; dimKnopf?.setAttribute('aria-pressed', 'false'); }
+      loescheWege();
+      zustand = 'hero';
+      wurzel.dataset.zustand = 'hero';
+      bedienung.setAttribute('inert', ''); hero.removeAttribute('inert');
+      bedienbar(false);
+      const cam = heroKamera();
+      fahre(cam, 2400);
+      /* Das Gelände erst flach legen, wenn die Kamera wieder senkrecht steht. */
+      if (warDrei) map.once('moveend', () => { if (!dreiD && map.getTerrain()) map.setTerrain(null); });
+      wolkenAuf(0, 2400);
+      history.replaceState(null, '', location.pathname);
+      window.setTimeout(() => document.querySelector<HTMLButtonElement>('[data-wk-oeffnen]')?.focus({ preventScroll: true }), 700);
+    }
+    /* Schärfere Kacheln des Freistaats, erst in der geöffneten Karte und nur
+       beim nahen Heranzoomen. Bis dahin reicht das eigene Bild. */
+    function schaerfe() {
+      if (dopDa) return;
+      dopDa = true;
+      map.addSource('dop', {
+        type: 'raster', tileSize: 512, maxzoom: 19, attribution: '© GeoSN, dl-de/by-2-0',
+        tiles: ['https://geodienste.sachsen.de/wms_geosn_dop-rgb/guest?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=sn_dop_020&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=512&HEIGHT=512&FORMAT=image/jpeg'],
+      });
+      map.addLayer({ id: 'dop', type: 'raster', source: 'dop', minzoom: 13.6, paint: { ...TON, 'raster-fade-duration': 250, 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 13.6, 0, 14.3, 1] } } as any, 'relief');
+    }
+
+    function waehle(id: string | null, bewege = true) {
+      aktiv = id;
+      wurzel.dataset.tafel = id ? 'offen' : 'zu';
+      wegKnoepfe.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wkRoute === id)));
+      details.forEach((d) => { d.hidden = d.dataset.wkDetail !== id; });
+      tafel.hidden = !id;
+      hebe(id);
+      zeigeMarken();
+      if (id) {
+        const r = daten.routen.find((x) => x.id === id)!;
+        tafelInhalt.scrollTop = 0;
+        zeichneProfil(r);
+        if (bewege) fahre(kameraFuer([r]), 1700);
+        history.replaceState(null, '', `#${id}`);
+      } else {
+        profilMarke.remove();
+        if (bewege && zustand === 'karte') fahre(kameraFuer(daten.routen), 1500);
+        history.replaceState(null, '', location.pathname);
+      }
+    }
+
+    document.querySelector('[data-wk-oeffnen]')?.addEventListener('click', () => oeffne());
+    document.querySelector('[data-wk-schliessen]')?.addEventListener('click', schliesse);
+    document.querySelector('[data-wk-alle]')?.addEventListener('click', () => { const id = aktiv; waehle(null); document.querySelector<HTMLButtonElement>(`[data-wk-route="${id}"]`)?.focus({ preventScroll: true }); });
+    wegKnoepfe.forEach((b) => b.addEventListener('click', () => waehle(b.dataset.wkRoute === aktiv ? null : b.dataset.wkRoute ?? null)));
+    buehne.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || zustand !== 'karte') return;
+      if (aktiv) waehle(null); else schliesse();
+    });
+    /* Liste unter der Karte: öffnet den Weg oben in der Karte */
+    document.querySelectorAll<HTMLAnchorElement>('[data-wk-zeige]').forEach((a) => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      buehne.scrollIntoView({ behavior: ruhig ? 'auto' : 'smooth', block: 'start' });
+      oeffne();
+      waehle(a.dataset.wkZeige ?? null);
+    }));
+
+    /* === Werkzeuge ====================================================== */
+    const nadel = document.querySelector<SVGElement>('[data-wk-nadel]');
+    map.on('rotate', () => { if (nadel) nadel.style.transform = `rotate(${-map.getBearing()}deg)`; });
+    document.querySelector('[data-wk-kompass]')?.addEventListener('click', () => { flugStopp(); map.easeTo({ bearing: 0, pitch: neigung(), duration: ruhig ? 0 : 700 }); });
+    document.querySelectorAll<HTMLButtonElement>('[data-wk-zoom]').forEach((b) => b.addEventListener('click', () => { flugStopp(); map.easeTo({ zoom: map.getZoom() + Number(b.dataset.wkZoom) * 0.8, duration: ruhig ? 0 : 350 }); }));
+    const dimKnopf = document.querySelector<HTMLButtonElement>('[data-wk-dim]');
+    function setzeDim(an: boolean, bewege = true) {
+      dreiD = an;
+      dimKnopf?.setAttribute('aria-pressed', String(an));
+      if (an) {
+        if (!map.getSource('gelaende')) map.addSource('gelaende', { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], tileSize: 256, encoding: 'terrarium', maxzoom: 14 });
+        map.setTerrain({ source: 'gelaende', exaggeration: 1.4 });
+      } else {
+        /* Erst flach legen, wenn die Kamera wieder senkrecht steht. Mitten in
+           der Fahrt würde das Entfernen des Geländes die Bewegung abbrechen. */
+        const flach = () => { if (!dreiD && map.getTerrain()) map.setTerrain(null); };
+        if (map.isMoving() || bewege) map.once('moveend', flach); else flach();
+        window.setTimeout(flach, 3200);
+      }
+      if (bewege) map.easeTo({ pitch: neigung(), bearing: an ? -16 : 0, duration: ruhig ? 0 : 900 });
+    }
+    dimKnopf?.addEventListener('click', () => { flugStopp(); setzeDim(!dreiD); });
+
+    /* Rundflug: Die Kamera kreist um die Route, bis man eingreift. */
+    let flugRahmen = 0, flugZeit = 0, flugKnopf: HTMLButtonElement | null = null;
+    function flugStopp() {
+      window.clearTimeout(flugZeit);
+      cancelAnimationFrame(flugRahmen);
+      if (flugKnopf) { flugKnopf.textContent = 'Rundflug'; flugKnopf.setAttribute('aria-pressed', 'false'); }
+      flugKnopf = null;
+    }
+    document.querySelectorAll<HTMLButtonElement>('[data-wk-flug]').forEach((b) => b.addEventListener('click', () => {
+      if (flugKnopf === b) { flugStopp(); return; }
+      const r = daten.routen.find((x) => x.id === b.dataset.wkFlug); if (!r) return;
+      if (!dreiD) setzeDim(true, false);
+      const cam = kameraFuer([r]);
+      fahre({ ...cam, pitch: 60, bearing: -40 }, 1400);
+      flugKnopf = b; b.textContent = 'Rundflug stoppen'; b.setAttribute('aria-pressed', 'true');
+      flugZeit = window.setTimeout(() => {
+        let letzte = performance.now();
+        const drehe = (t: number) => { const dt = Math.min(60, t - letzte); letzte = t; map.setBearing(map.getBearing() + dt * 0.011); flugRahmen = requestAnimationFrame(drehe); };
+        flugRahmen = requestAnimationFrame(drehe);
+      }, 1500);
+    }));
+    for (const ev of ['mousedown', 'touchstart', 'wheel']) map.getCanvas().addEventListener(ev, flugStopp, { passive: true });
+
+    /* === Höhenprofil ==================================================== */
+    const profilMarke = new maplibregl.Marker({ element: el('div', 'wk-hoehe'), anchor: 'center' });
+    function zeichneProfil(r: Route) {
+      const svg = document.querySelector<SVGSVGElement>(`[data-wk-profil="${r.id}"]`); if (!svg || svg.dataset.fertig) return;
+      const BW = 320, BH = 90, pad = 4; const werte = r.elev.map((e) => e ?? r.minHoehe);
+      const min = Math.min(...werte), max = Math.max(...werte), spanne = Math.max(1, max - min);
+      const x = (i: number) => pad + (i / (werte.length - 1)) * (BW - 2 * pad); const y = (v: number) => BH - pad - ((v - min) / spanne) * (BH - 2 * pad - 6);
+      const pfad = werte.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+      svg.innerHTML = `<path d="${pfad} L${x(werte.length - 1).toFixed(1)} ${BH} L${pad} ${BH} Z" fill="${r.farbe}" fill-opacity="0.22"/><path d="${pfad}" fill="none" stroke="${r.farbe}" stroke-width="2" vector-effect="non-scaling-stroke"/><line data-zeiger x1="-10" x2="-10" y1="0" y2="${BH}" stroke="#FAF7F1" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`;
+      svg.dataset.fertig = '1';
+      const zeiger = svg.querySelector<SVGLineElement>('[data-zeiger]')!;
+      svg.addEventListener('pointermove', (ev) => {
+        const rect = svg.getBoundingClientRect(); const t = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+        const i = Math.round(t * (werte.length - 1));
+        zeiger.setAttribute('x1', String(x(i))); zeiger.setAttribute('x2', String(x(i)));
+        profilMarke.setLngLat(r.coords[i]).addTo(map);
+        profilMarke.getElement().dataset.label = `${werte[i]} m · km ${((i / (werte.length - 1)) * r.km).toLocaleString('de-DE', { maximumFractionDigits: 1 })}`;
+      });
+      svg.addEventListener('pointerleave', () => { profilMarke.remove(); zeiger.setAttribute('x1', '-10'); zeiger.setAttribute('x2', '-10'); });
+    }
+
+    /* Ältere Browser ohne overflow: clip: Bühne nie in sich verschieben lassen. */
+    buehne.addEventListener('scroll', () => { if (buehne.scrollTop || buehne.scrollLeft) buehne.scrollTo(0, 0); });
+
+    /* === Größe ========================================================== */
+    let warte = 0;
+    new ResizeObserver(() => {
+      window.clearTimeout(warte);
+      warte = window.setTimeout(() => {
+        map.resize(); messe();
+        const cam = heroKamera(); bezug = cam.zoom;
+        if (zustand === 'hero') map.jumpTo(cam);
+        zeichneWolken(0);
+      }, 120);
+    }).observe(buehne);
+  }
+</script>
+
+<style is:global>
+  /* Alles hier gehört nur zu dieser Seite und trägt das Präfix wk. */
+  .wk { --wk-nacht: #0E1F17; --wk-tinte: #132A20; --wk-papier: #FAF7F1; --wk-nebel: #C9D9CC; background: var(--wk-nacht); }
+  .wk ::selection { background: var(--grh-candle-500); color: var(--grh-forest-950); }
+  .wk__buehne {
+    position: relative;
+    height: calc(100vh - 131px);
+    height: calc(100svh - 131px);
+    min-height: 560px;
+    /* clip statt hidden: Die Wolken ragen über die Bühne hinaus, mit hidden
+       ließe sie sich dadurch per Fokus oder Skript in sich verschieben. */
+    overflow: hidden;
+    overflow: clip;
+    isolation: isolate;
+    color: var(--wk-papier);
+    background: radial-gradient(ellipse at 50% 42%, #2A5A41 0%, #1A3D2B 52%, var(--wk-nacht) 100%);
+  }
+  @media (max-width: 899px) {
+    .wk__buehne { height: calc(100vh - 89px); height: calc(100svh - 89px); min-height: 540px; }
+  }
+  .wk__karte { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s ease; }
+  .wk__buehne.ist-bereit .wk__karte { opacity: 1; }
+  .wk__karte:focus-visible { outline: none; }
+  .wk .maplibregl-canvas:focus-visible { outline: 2px solid var(--grh-candle-500); outline-offset: -4px; }
+
+  /* Dunkle Ränder über Luftbild und Wolken. Die Farbstimmung selbst steckt
+     in den Rasterwerten der Karte (TON im Skript), nicht in einem Schleier. */
+  .wk__rand {
+    position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    background:
+      linear-gradient(to bottom, rgba(9, 22, 16, 0.34), rgba(9, 22, 16, 0) 18%, rgba(9, 22, 16, 0) 68%, rgba(9, 22, 16, 0.6)),
+      radial-gradient(ellipse 95% 85% at 50% 46%, rgba(9, 22, 16, 0) 45%, rgba(9, 22, 16, 0.4) 100%);
+  }
+
+  /* Wolken */
+  .wk__wolken { position: absolute; inset: 0; z-index: 2; pointer-events: none; transform-origin: 50% 50%; will-change: transform, opacity; }
+  .wk__wolke { position: absolute; left: 50%; top: 50%; will-change: transform, opacity; }
+  .wk__wolke img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; }
+  .wk__wolke-schatten { filter: brightness(0) blur(16px); opacity: 0.34; transform: translate(4%, 12%) scale(1.03); }
+  .wk__wolke--schleier .wk__wolke-schatten { opacity: 0.16; }
+  .wk__wolke--schleier .wk__wolke-bild { filter: blur(1.5px); }
+
+  /* Hero */
+  .wk__hero {
+    position: absolute; inset: 0; z-index: 4;
+    display: grid; place-items: center; padding: var(--grh-space-5);
+    text-align: center;
+    transition: opacity 0.7s ease, transform 1.1s var(--grh-ease-out), filter 0.7s ease, visibility 0s linear 0s;
+  }
+  .wk__hero[hidden] { display: none; }
+  .wk__hero::before {
+    content: ''; position: absolute; left: 50%; top: 50%; width: min(1100px, 120%); height: min(640px, 90%);
+    transform: translate(-50%, -50%); pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(9, 22, 16, 0.46) 0%, rgba(9, 22, 16, 0.26) 42%, rgba(9, 22, 16, 0) 70%);
+  }
+  [data-zustand='karte'] .wk__hero { opacity: 0; transform: translateY(-22px) scale(0.985); filter: blur(8px); visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, 0s, 0.7s; }
+  .wk__hero-innen { position: relative; display: flex; flex-direction: column; align-items: center; max-width: 920px; }
+  .wk__titel {
+    margin: 0;
+    font-family: var(--grh-font-display); font-weight: 400; font-style: normal;
+    font-size: clamp(2.7rem, 7.4vw, 5.75rem); line-height: 0.98; letter-spacing: -0.024em;
+    color: var(--wk-papier);
+    text-shadow: 0 2px 34px rgba(6, 16, 11, 0.6);
+  }
+  .wk__titel span { display: block; }
+  .wk__lead {
+    margin: var(--grh-space-5) 0 0; max-width: 44ch;
+    font-size: clamp(1rem, 1.3vw, 1.125rem); line-height: 1.55; color: rgba(250, 247, 241, 0.94);
+    text-shadow: 0 1px 18px rgba(6, 16, 11, 0.75);
+    text-wrap: pretty;
+  }
+  .wk__los {
+    margin-top: var(--grh-space-6); min-height: 54px; padding: 0 30px;
+    border: 0; border-radius: var(--grh-radius-pill);
+    background: var(--grh-candle-500); color: var(--grh-forest-950);
+    font: 600 1rem/1 var(--grh-font-body); letter-spacing: 0.01em; cursor: pointer;
+    box-shadow: 0 16px 34px -14px rgba(4, 12, 8, 0.85);
+    transition: background var(--grh-dur-fast), transform var(--grh-dur-fast) var(--grh-ease-out), box-shadow var(--grh-dur-fast);
+  }
+  .wk__los { position: relative; display: inline-flex; align-items: center; gap: 10px; }
+  .wk__los svg { transition: transform var(--grh-dur-fast) var(--grh-ease-out); }
+  .wk__los:hover svg { transform: translateX(4px); }
+  .wk__los::after { content: ''; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--grh-candle-500); opacity: 0; pointer-events: none; }
+  @media (prefers-reduced-motion: no-preference) { .wk__los::after { animation: wk-ruf 2.4s var(--grh-ease-out) 1.6s infinite; } }
+  @keyframes wk-ruf { 0% { opacity: 0.8; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.28, 1.6); } }
+  .wk__wink { margin: 14px 0 0; font: 600 11px/1 var(--grh-font-body); letter-spacing: 0.16em; text-transform: uppercase; color: rgba(250, 247, 241, 0.9); text-shadow: 0 1px 10px rgba(6, 16, 11, 0.9); }
+  .wk__los:hover { background: var(--grh-candle-300); transform: translateY(-2px); box-shadow: 0 22px 38px -16px rgba(4, 12, 8, 0.9); }
+  .wk__los:active { transform: translateY(0); }
+  .wk :is(button, a):focus-visible { outline: 3px solid var(--grh-candle-500); outline-offset: 3px; }
+  .wk__los:focus-visible { outline-color: var(--wk-papier); }
+  @media (prefers-reduced-motion: no-preference) {
+    .wk__hero-innen > * { animation: wk-auf 1.1s var(--grh-ease-out) both; }
+    .wk__hero-innen > :nth-child(2) { animation-delay: 0.12s; }
+    .wk__hero-innen > :nth-child(3) { animation-delay: 0.26s; }
+    .wk__hero-innen > :nth-child(4) { animation-delay: 0.4s; }
+  }
+  @keyframes wk-auf { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } }
+
+  /* Bedienung der geöffneten Karte */
+  .wk__bedienung { position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity 0.5s ease; }
+  [data-zustand='karte'] .wk__bedienung { opacity: 1; transition: opacity 0.8s ease 0.9s; }
+  .wk__bedienung > * { pointer-events: auto; }
+  [data-zustand='hero'] .wk__bedienung > * { pointer-events: none; }
+
+  .wk__werkzeug { position: absolute; left: 22px; bottom: 26px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .wk__knopf {
+    width: 38px; height: 38px; border-radius: 50%; padding: 0;
+    display: grid; place-items: center; cursor: pointer;
+    border: 1px solid rgba(250, 247, 241, 0.34); background: rgba(14, 31, 23, 0.62); color: var(--wk-papier);
+    font: 700 11.5px/1 var(--grh-font-body); letter-spacing: 0.06em;
+    transition: background var(--grh-dur-fast), border-color var(--grh-dur-fast), color var(--grh-dur-fast);
+  }
+  .wk__knopf:hover { background: rgba(14, 31, 23, 0.9); border-color: rgba(250, 247, 241, 0.7); }
+  .wk__knopf[aria-pressed='true'] { background: var(--wk-papier); color: var(--grh-forest-950); border-color: var(--wk-papier); }
+  .wk__kompass { position: relative; width: 64px; height: 64px; margin-top: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--wk-papier); cursor: pointer; filter: drop-shadow(0 3px 10px rgba(4, 12, 8, 0.6)); }
+  .wk__kompass svg { display: block; transition: transform 160ms linear; }
+  .wk__kompass-n { position: absolute; left: 50%; top: -17px; transform: translateX(-50%); font: 700 10px/1 var(--grh-font-body); letter-spacing: 0.1em; }
+
+  .wk__leiste {
+    position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 4px; padding: 5px; max-width: calc(100% - 220px);
+    border-radius: var(--grh-radius-pill); background: rgba(240, 236, 226, 0.95);
+    box-shadow: 0 20px 44px -18px rgba(4, 12, 8, 0.8), 0 2px 6px rgba(4, 12, 8, 0.18);
+    transition: left 0.6s var(--grh-ease-out), opacity 0.3s ease;
+  }
+  .wk__wege { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; min-width: 0; overflow-x: auto; scrollbar-width: none; border-radius: var(--grh-radius-pill); scroll-snap-type: x proximity; }
+  .wk__wege::-webkit-scrollbar { display: none; }
+  .wk__wege li { flex: none; scroll-snap-align: start; }
+  .wk__weg {
+    display: inline-flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 16px 0 7px;
+    border: 0; border-radius: var(--grh-radius-pill); background: transparent; color: var(--grh-forest-950);
+    font: 600 13.5px/1 var(--grh-font-body); white-space: nowrap; cursor: pointer;
+    transition: background var(--grh-dur-fast), color var(--grh-dur-fast);
+  }
+  .wk__weg:hover { background: rgba(26, 61, 39, 0.1); }
+  .wk__weg[aria-pressed='true'] { background: var(--grh-forest-900); color: var(--wk-papier); }
+  .wk__nr { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; font: 700 11.5px/1 var(--grh-font-body); font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+  .wk__zu {
+    flex: none; display: inline-flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 18px;
+    border: 0; border-radius: var(--grh-radius-pill); background: #fff; color: var(--grh-forest-950);
+    font: 700 11px/1 var(--grh-font-body); letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; cursor: pointer;
+    transition: background var(--grh-dur-fast), color var(--grh-dur-fast);
+  }
+  .wk__zu:hover { background: var(--grh-forest-900); color: var(--wk-papier); }
+  .wk__tipp {
+    position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); margin: 0; white-space: nowrap;
+    font: 600 10px/1 var(--grh-font-body); letter-spacing: 0.2em; text-transform: uppercase; color: rgba(250, 247, 241, 0.8);
+    text-shadow: 0 1px 8px rgba(4, 12, 8, 0.9); pointer-events: none; transition: left 0.6s var(--grh-ease-out);
+  }
+  .wk__tipp-finger { display: none; }
+  @media (hover: none) { .wk__tipp-maus { display: none; } .wk__tipp-finger { display: inline; } }
+  [data-tafel='offen'] :is(.wk__leiste, .wk__tipp) { left: calc((100% - 432px) / 2 + 30px); }
+  [data-tafel='offen'] .wk__leiste { max-width: calc(100% - 432px - 200px); }
+  /* Neben der Tafel ist wenig Platz: Nur der gewählte Weg behält seinen Namen. */
+  [data-tafel='offen'] .wk__weg:not([aria-pressed='true']) { padding-right: 7px; }
+  [data-tafel='offen'] .wk__weg:not([aria-pressed='true']) .wk__weg-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* Tafel mit dem gewählten Weg */
+  .wk__tafel {
+    position: absolute; right: 16px; top: 16px; bottom: 16px; width: min(400px, calc(100% - 32px));
+    display: flex; flex-direction: column; overflow: hidden;
+    border-radius: var(--grh-radius-lg); border: 1px solid rgba(250, 247, 241, 0.14);
+    background: rgba(14, 31, 23, 0.94); color: var(--wk-papier);
+    box-shadow: 0 30px 70px -28px rgba(2, 8, 5, 0.9);
+    animation: wk-tafel 0.6s var(--grh-ease-out) both;
+  }
+  .wk__tafel[hidden] { display: none; }
+  @keyframes wk-tafel { from { opacity: 0; transform: translateX(26px); } }
+  .wk__tafel-kopf { padding: 12px 14px; border-bottom: 1px solid rgba(250, 247, 241, 0.12); }
+  .wk__zurueck {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 10px;
+    border-radius: var(--grh-radius-pill); border: 1px solid rgba(250, 247, 241, 0.3); background: transparent; color: var(--wk-papier);
+    font: 600 12.5px/1 var(--grh-font-body); cursor: pointer; transition: background var(--grh-dur-fast), color var(--grh-dur-fast);
+  }
+  .wk__zurueck:hover { background: var(--wk-papier); color: var(--grh-forest-950); }
+  .wk__tafel-inhalt { overflow-y: auto; padding: 20px 20px 26px; scrollbar-width: thin; scrollbar-color: rgba(250, 247, 241, 0.3) transparent; }
+  .wk__tafel-inhalt:focus { outline: none; }
+  .wk__detail { display: flex; flex-direction: column; gap: 18px; }
+  .wk__detail[hidden] { display: none; }
+  .wk__detail-kopf { display: flex; flex-direction: column; gap: 10px; }
+  .wk__ort { display: inline-flex; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 600; color: var(--wk-nebel); }
+  .wk__detail-name { margin: 0; font-family: var(--grh-font-display); font-weight: 400; font-size: 1.7rem; line-height: 1.12; letter-spacing: -0.016em; color: var(--wk-papier); text-wrap: balance; }
+  .wk__kenn { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin: 0; padding: 14px 0; border-block: 1px solid rgba(250, 247, 241, 0.14); }
+  .wk__kenn div { display: flex; flex-direction: column; gap: 4px; }
+  .wk__kenn dt { font-size: 11.5px; color: var(--wk-nebel); }
+  .wk__kenn dd { margin: 0; font-family: var(--grh-font-display); font-size: 1.1rem; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wk__kurz { margin: 0; font-family: var(--grh-font-display); font-size: 1.08rem; line-height: 1.42; color: var(--wk-papier); }
+  .wk__profil { margin: 0; }
+  .wk__profil svg { display: block; width: 100%; height: 88px; border-radius: 8px; background: rgba(250, 247, 241, 0.06); border: 1px solid rgba(250, 247, 241, 0.14); cursor: crosshair; touch-action: none; }
+  .wk__profil figcaption { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11.5px; color: var(--wk-nebel); font-variant-numeric: tabular-nums; }
+  .wk__aktionen { display: flex; flex-wrap: wrap; gap: 6px; }
+  .wk__btn {
+    display: inline-flex; align-items: center; min-height: 40px; padding: 0 15px; border-radius: var(--grh-radius-pill);
+    border: 1px solid rgba(250, 247, 241, 0.36); background: transparent; color: var(--wk-papier);
+    font: 600 12.5px/1 var(--grh-font-body); text-decoration: none; cursor: pointer; transition: background var(--grh-dur-fast), color var(--grh-dur-fast), border-color var(--grh-dur-fast);
+  }
+  .wk__btn:hover, .wk__btn[aria-pressed='true'] { background: var(--wk-papier); color: var(--grh-forest-950); border-color: var(--wk-papier); }
+  .wk__btn--voll { background: var(--grh-candle-500); border-color: var(--grh-candle-500); color: var(--grh-forest-950); }
+  .wk__btn--voll:hover { background: var(--grh-candle-300); border-color: var(--grh-candle-300); }
+  .wk__text { margin: 0; font-size: 13.5px; line-height: 1.65; color: rgba(250, 247, 241, 0.88); }
+  .wk__fakten { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+  .wk__fakten li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; font-size: 13px; line-height: 1.5; color: rgba(250, 247, 241, 0.92); }
+  .wk__fakten b { display: block; margin-bottom: 1px; font-size: 11.5px; font-weight: 600; color: var(--wk-nebel); }
+  .wk__fakt-icon { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(250, 247, 241, 0.08); color: var(--grh-candle-300); }
+  .wk__highlights h3 { margin: 0 0 8px; font: 600 12.5px/1.2 var(--grh-font-body); color: var(--wk-nebel); }
+  .wk__highlights ul { margin: 0; padding: 0 0 0 18px; font-size: 13px; line-height: 1.65; color: rgba(250, 247, 241, 0.92); }
+  .wk__highlights li::marker { color: var(--grh-candle-500); }
+  .wk__hinweis { margin: 0; padding-top: 14px; border-top: 1px solid rgba(250, 247, 241, 0.12); font-size: 12px; line-height: 1.55; color: var(--wk-nebel); }
+
+  /* Marken auf der Karte */
+  .wk-marke, .wk-start, .wk-poi, .wk-ort { transition: opacity 0.5s ease; }
+  [data-zustand='hero'] :is(.wk-marke, .wk-start, .wk-poi, .wk-ort), .wk .ist-weg { opacity: 0 !important; pointer-events: none; }
+  [data-zustand='karte'] :is(.wk-marke, .wk-start, .wk-poi, .wk-ort) { transition-delay: 1.4s; }
+  .wk-marke { display: flex; align-items: center; gap: 11px; padding: 0; border: 0; background: none; color: var(--wk-papier); text-align: left; cursor: pointer; }
+  .wk-marke__punkt { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--f); border: 2px solid var(--wk-papier); box-shadow: 0 6px 16px -4px rgba(2, 8, 5, 0.8); display: grid; place-items: center; color: #fff; font: 700 14px/1 var(--grh-font-body); font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); transition: transform var(--grh-dur-fast) var(--grh-ease-out); }
+  .wk-marke.ist-knapp .wk-marke__text { display: none; }
+  .wk-marke:hover .wk-marke__punkt { transform: scale(1.1); }
+  .wk-marke--links { flex-direction: row-reverse; text-align: right; }
+  .wk-marke--links .wk-marke__text { align-items: flex-end; }
+  .wk-marke__text { display: flex; flex-direction: column; gap: 4px; text-shadow: 0 1px 3px rgba(2, 8, 5, 0.95), 0 0 14px rgba(2, 8, 5, 0.8); }
+  .wk-marke__name { font: 500 16px/1.1 var(--grh-font-body); letter-spacing: -0.005em; white-space: nowrap; }
+  .wk-marke__meta { display: inline-flex; align-items: center; gap: 8px; font: 500 11.5px/1 var(--grh-font-body); color: rgba(250, 247, 241, 0.9); white-space: nowrap; }
+  .wk-marke__art { padding: 3px 8px; border-radius: var(--grh-radius-pill); background: rgba(14, 31, 23, 0.78); text-shadow: none; font-weight: 600; }
+  .wk-start { display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--wk-papier); border: 3px solid var(--f); box-shadow: 0 2px 8px rgba(2, 8, 5, 0.7); }
+  .wk-poi { width: 26px; height: 26px; padding: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; border: 1px solid rgba(250, 247, 241, 0.55); background: rgba(14, 31, 23, 0.82); color: var(--wk-papier); box-shadow: 0 3px 10px rgba(2, 8, 5, 0.6); }
+  .wk-poi:hover { background: var(--wk-papier); color: var(--grh-forest-950); }
+  .wk-ort { pointer-events: none; white-space: nowrap; font-family: var(--grh-font-body); font-weight: 600; text-transform: uppercase; color: var(--wk-papier); text-shadow: 0 1px 2px rgba(2, 8, 5, 0.95), 0 0 10px rgba(2, 8, 5, 0.85); }
+  .wk-ort--1 { font-size: 11.5px; letter-spacing: 0.24em; }
+  .wk-ort--2 { font-size: 10px; letter-spacing: 0.2em; opacity: 0.82; }
+  .wk-ort--3 { font-size: 9.5px; letter-spacing: 0.16em; opacity: 0.74; }
+  .wk-ort--fluss { font-size: 10px; letter-spacing: 0.42em; color: #CFE6E4; opacity: 0.9; }
+  .wk-hoehe { position: relative; width: 16px; height: 16px; border-radius: 50%; background: var(--grh-candle-500); border: 2px solid var(--wk-papier); box-shadow: 0 2px 8px rgba(2, 8, 5, 0.7); }
+  .wk-hoehe::after { content: attr(data-label); position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); white-space: nowrap; padding: 4px 8px; border-radius: 6px; background: var(--wk-papier); color: var(--grh-forest-950); font: 600 11px/1.3 var(--grh-font-body); }
+  .wk-popup .maplibregl-popup-content { padding: 12px 14px; border-radius: 10px; background: rgba(14, 31, 23, 0.96); color: var(--wk-papier); font: 400 13px/1.5 var(--grh-font-body); box-shadow: 0 14px 34px -14px rgba(2, 8, 5, 0.9); }
+  .wk-popup .maplibregl-popup-content strong { display: block; margin-bottom: 4px; font-family: var(--grh-font-display); font-weight: 500; font-size: 15px; }
+  .wk-popup .maplibregl-popup-content p { margin: 0; color: rgba(250, 247, 241, 0.86); }
+  .wk-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: rgba(14, 31, 23, 0.96); }
+  .wk-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: rgba(14, 31, 23, 0.96); }
+  .wk-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: rgba(14, 31, 23, 0.96); }
+  .wk-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: rgba(14, 31, 23, 0.96); }
+
+  .wk__fallback { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: var(--grh-space-6); text-align: center; background: var(--wk-nacht); color: var(--wk-papier); }
+  .wk__fallback[hidden] { display: none; }
+  .wk__fallback a { color: var(--grh-candle-300); }
+
+  /* Der schwebende Kontaktknopf der Website läge sonst auf der Tafel. */
+  body:has([data-wk][data-zustand='karte']) .grh-fab { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 760px) {
+    .wk__werkzeug { left: 12px; bottom: 96px; gap: 6px; }
+    .wk__knopf--zoom { display: none; }
+    .wk__kompass { width: 52px; height: 52px; margin-top: 16px; }
+    .wk__kompass svg { width: 52px; height: 52px; }
+    .wk__leiste { left: 10px; right: 10px; bottom: 34px; transform: none; max-width: none; }
+    .wk__wege { flex: 1; }
+    .wk__weg { min-height: 44px; }
+    .wk__zu { min-height: 44px; width: 44px; padding: 0; justify-content: center; }
+    .wk__zu span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .wk__tipp { bottom: 12px; font-size: 9px; letter-spacing: 0.14em; }
+    [data-tafel='offen'] .wk__leiste { left: 10px; max-width: none; opacity: 0; pointer-events: none; }
+    [data-tafel='offen'] .wk__tipp { left: 50%; opacity: 0; }
+    [data-tafel='offen'] .wk__werkzeug { display: none; }
+    .wk__tafel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 60%; animation-name: wk-tafel-unten; }
+    .wk__tafel-inhalt { padding: 16px 16px 22px; }
+    .wk__detail-name { font-size: 1.45rem; }
+    .wk-marke__name { font-size: 14px; }
+    .wk-marke__punkt { width: 32px; height: 32px; font-size: 13px; }
+    .wk__wege { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); padding-right: 18px; }
+  }
+  @keyframes wk-tafel-unten { from { opacity: 0; transform: translateY(26px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .wk__tafel { animation: none; }
+    .wk__hero, .wk__bedienung, .wk__karte { transition-duration: 0.01s; }
+  }
+
+  /* Liste unter der Karte */
+  .wk-liste { padding-block: var(--grh-space-8) var(--grh-space-7); background: var(--grh-cream-50); }
+  .wk-liste__titel { margin: 0 0 var(--grh-space-5); font-family: var(--grh-font-display); font-weight: 400; font-size: var(--grh-fs-3xl); letter-spacing: -0.02em; color: var(--grh-forest-900); }
+  .wk-liste__zeilen { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--grh-line); }
+  .wk-liste__zeile { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto auto; align-items: center; gap: var(--grh-space-4); padding: 16px 0; border-bottom: 1px solid var(--grh-line); }
+  .wk-liste__weg { display: flex; flex-direction: column; gap: 3px; min-width: 0; text-decoration: none; color: inherit; }
+  .wk-liste__name { font-family: var(--grh-font-display); font-size: var(--grh-fs-lg); line-height: 1.2; color: var(--grh-forest-900); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; transition: text-decoration-color var(--grh-dur-fast); }
+  .wk-liste__weg:hover .wk-liste__name { text-decoration-color: var(--grh-moss-600); }
+  .wk-liste__ort { font-size: var(--grh-fs-sm); color: var(--grh-stone-400); }
+  .wk-liste__werte { display: grid; grid-template-columns: repeat(3, 84px); font-size: var(--grh-fs-sm); font-variant-numeric: tabular-nums; color: var(--grh-stone-700); text-align: right; white-space: nowrap; }
+  .wk-liste__gpx { display: inline-flex; align-items: center; min-height: 38px; padding: 0 16px; border-radius: var(--grh-radius-pill); border: 1px solid var(--grh-forest-900); color: var(--grh-forest-900); font-size: 12.5px; font-weight: 600; text-decoration: none; transition: background var(--grh-dur-fast), color var(--grh-dur-fast); }
+  .wk-liste__gpx:hover { background: var(--grh-forest-900); color: var(--grh-cream-50); }
+  .wk-liste :is(a):focus-visible { outline: 3px solid var(--grh-candle-500); outline-offset: 3px; border-radius: 4px; }
+  .wk__quelle { margin: var(--grh-space-6) 0 0; max-width: 110ch; font-size: 11px; line-height: 1.6; color: var(--grh-stone-400); }
+  .wk__quelle a { color: inherit; }
+  @media (max-width: 760px) {
+    .wk-liste { padding-block: var(--grh-space-7) var(--grh-space-6); }
+    .wk-liste__titel { font-size: var(--grh-fs-2xl); }
+    .wk-liste__zeile { grid-template-columns: 26px minmax(0, 1fr) auto; row-gap: 6px; align-items: start; }
+    .wk-liste__zeile > .wk__nr { margin-top: 2px; }
+    .wk-liste__werte { grid-column: 2; grid-row: 2; display: flex; gap: 14px; text-align: left; }
+    .wk-liste__gpx { grid-column: 3; grid-row: 1; }
+  }
+</style>
