@@ -99,9 +99,12 @@ final class VV_Statusleiste {
 			$items[] = self::site_status( $key, $site, $runs[ $site['workflow'] ], $jobs[ $site['workflow'] ] ?? null );
 		}
 
-		// Aggregat: läuft > Fehler > ok.
+		// Aggregat: läuft > Fehler > unbekannt > ok.
 		$agg   = 'ok';
 		$label = 'Alle Seiten online';
+		foreach ( $items as $i ) {
+			if ( $i['state'] === 'unbekannt' ) { $agg = 'unbekannt'; $label = 'Status unbekannt (GitHub)'; }
+		}
 		foreach ( $items as $i ) {
 			if ( $i['state'] === 'fehler' ) { $agg = 'fehler'; $label = 'Fehler: ' . $i['label']; }
 		}

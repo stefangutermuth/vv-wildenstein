@@ -22,11 +22,23 @@ final class VW_Melder_REST_Submit {
         ] );
     }
 
-    public static function handle( WP_REST_Request $req ): WP_REST_Response {
+    public const RATE_LIMIT  = 5;
+    public const RATE_WINDOW = HOUR_IN_SECONDS;
+
+    /** @return WP_REST_Response|WP_Error */
+    public static function handle( WP_REST_Request $req ) {
         // Honeypot: echte Nutzer lassen das Feld leer.
         if ( (string) $req->get_param( 'website' ) !== '' ) {
             // Bot: vorgeben, dass alles ok ist, aber nichts anlegen.
             return new WP_REST_Response( [ 'ok' => true ], 200 );
+        }
+
+        $ip      = VW_Melder_Helpers::client_ip();
+        $ip_hash = VW_Melder_Helpers::hash_ip( $ip );
+        $rate_k  = 'vw_melder_rl_' . $ip_hash;
+        $count   = (int) get_transient( $rate_k );
+        if ( $count >= self::RATE_LIMIT ) {
+            return new WP_Error( 'vw_melder_rate_limit', 'Zu viele Meldungen. Bitte versuchen Sie es später erneut.', [ 'status' => 429 ] );
         }
 
         $title    = sanitize_text_field( (string) $req->get_param( 'title' ) );
@@ -50,6 +62,8 @@ final class VW_Melder_REST_Submit {
             return new WP_REST_Response( [ 'ok' => false, 'message' => 'Standort fehlt.' ], 400 );
         }
 
+        set_transient( $rate_k, $count + 1, self::RATE_WINDOW );
+
         $post_id = wp_insert_post( [
             'post_type'    => 'vw_meldung',
             'post_status'  => 'pending', // Moderation
@@ -68,7 +82,7 @@ final class VW_Melder_REST_Submit {
         update_post_meta( $post_id, '_vw_meldung_reporter_email', $r_email );
         update_post_meta( $post_id, '_vw_meldung_notify', $notify );
         update_post_meta( $post_id, '_vw_meldung_source', 'frontend_form' );
-        update_post_meta( $post_id, '_vw_meldung_submission_ip', VW_Melder_Helpers::hash_ip( VW_Melder_Helpers::client_ip() ) );
+        update_post_meta( $post_id, '_vw_meldung_submission_ip', $ip_hash );
 
         wp_set_post_terms( $post_id, [ $anliegen ], 'vw_anliegen', false );
         wp_set_post_terms( $post_id, [ 'neu' ], 'vw_meldung_status', false );
@@ -78,10 +92,20 @@ final class VW_Melder_REST_Submit {
             require_once ABSPATH . 'wp-admin/includes/file.php';
             require_once ABSPATH . 'wp-admin/includes/media.php';
             require_once ABSPATH . 'wp-admin/includes/image.php';
-            $att_id = media_handle_upload( 'photo', $post_id );
-            if ( ! is_wp_error( $att_id ) ) {
-                set_post_thumbnail( $post_id, (int) $att_id );
+            $att_id = media_handle_upload( 'photo', $post_id, [], [
+                'test_form' => false,
+                'mimes'     => [
+                    'jpg|jpeg|jpe' => 'image/jpeg',
+                    'png'          => 'image/png',
+                    'webp'         => 'image/webp',
+                ],
+            ] );
+            if ( is_wp_error( $att_id ) ) {
+                // Ohne Foto keine halbe Meldung zurücklassen; der Bürger bekommt den Fehler zu sehen.
+                wp_delete_post( $post_id, true );
+                return new WP_Error( 'vw_melder_photo', 'Das Foto konnte nicht gespeichert werden. Bitte nutzen Sie ein JPG-, PNG- oder WebP-Bild oder senden Sie die Meldung ohne Foto.', [ 'status' => 400 ] );
             }
+            set_post_thumbnail( $post_id, (int) $att_id );
         }
 
         self::notify_admin( $post_id, $title, $r_name, $r_email );

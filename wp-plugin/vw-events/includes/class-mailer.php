@@ -54,7 +54,7 @@ final class VW_Events_Mailer {
     public static function notify_submitter_thanks( int $post_id ): void {
         $email = (string) get_post_meta( $post_id, '_vw_event_submitter_email', true );
         $vars  = self::event_summary( $post_id );
-        self::send( $email, __( 'Vielen Dank — dein Event wird geprüft', 'vw-events' ), 'submitter-thanks', $vars );
+        self::send( $email, __( 'Vielen Dank, dein Event wird geprüft', 'vw-events' ), 'submitter-thanks', $vars );
     }
 
     public static function notify_submitter_published( int $post_id ): void {
@@ -81,9 +81,6 @@ final class VW_Events_Mailer {
             if ( get_post_meta( $post->ID, '_vw_event_source', true ) === 'frontend_form' ) {
                 self::notify_submitter_published( $post->ID );
             }
-        }
-        if ( $new_status === 'trash' && $old_status === 'pending' ) {
-            self::notify_submitter_rejected( $post->ID );
         }
     }
 }

@@ -152,7 +152,7 @@ const STATUS_TEXT: Record<string, string> = {
         const anliegen = Array.isArray(f.properties.anliegen) ? f.properties.anliegen : [];
         const marker = L.marker([lat, lng], { icon: icon(status) });
         marker.bindPopup(
-          `<strong>${f.properties.title}</strong><br><a href="/meldung/${f.properties.id}">Zur Meldung</a>`
+          `<strong>${String(f.properties.title).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}</strong><br><a href="/meldung/${f.properties.id}">Zur Meldung</a>`
         );
         markers.push({ marker, status, anliegen });
         bounds.extend([lat, lng]);

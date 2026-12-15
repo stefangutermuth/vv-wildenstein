@@ -37,25 +37,6 @@ final class VW_Melder_Helpers {
         'erledigt'       => 'erledigt',
     ];
 
-    /** Öffentliche Meta-Felder (gehen an die REST-Ausgabe). */
-    public const META_KEYS_PUBLIC = [
-        '_vw_meldung_lat',
-        '_vw_meldung_lng',
-        '_vw_meldung_address',
-        '_vw_meldung_city',
-        '_vw_meldung_postcode',
-    ];
-
-    /** Interne Meta-Felder (NIE öffentlich ausliefern). */
-    public const META_KEYS_PRIVATE = [
-        '_vw_meldung_reporter_name',
-        '_vw_meldung_reporter_email',
-        '_vw_meldung_notify',
-        '_vw_meldung_internal_note',
-        '_vw_meldung_submission_ip',
-        '_vw_meldung_source',
-    ];
-
     /**
      * Öffentliche REST-Repräsentation einer Meldung.
      * Enthält bewusst KEINE Melder-Daten (Name/E-Mail/IP) und keinen internen Hinweis.
@@ -83,8 +64,9 @@ final class VW_Melder_Helpers {
         return [
             'id'               => $post->ID,
             'slug'             => $post->post_name,
-            'title'            => get_the_title( $post ),
-            'description_html' => wp_kses_post( apply_filters( 'the_content', $post->post_content ) ),
+            'title'            => html_entity_decode( get_the_title( $post ), ENT_QUOTES, 'UTF-8' ),
+            // Ohne the_content-Filter: Kurzcodes aus Bürger-Text sollen nicht laufen.
+            'description_html' => wpautop( wp_kses_post( $post->post_content ) ),
             'created'          => get_post_time( 'c', true, $post ),
             'anliegen'         => is_array( $anliegen ) ? $anliegen : [],
             'status'           => $status_term ? [
@@ -144,7 +126,7 @@ final class VW_Melder_Helpers {
             ],
             'properties' => [
                 'id'        => $post->ID,
-                'title'     => get_the_title( $post ),
+                'title'     => html_entity_decode( get_the_title( $post ), ENT_QUOTES, 'UTF-8' ),
                 'status'    => $status_term ? $status_term->slug : 'neu',
                 'anliegen'  => is_array( $anliegen ) ? $anliegen : [],
                 'permalink' => get_permalink( $post ),
@@ -152,14 +134,9 @@ final class VW_Melder_Helpers {
         ];
     }
 
+    /** Nur REMOTE_ADDR: Weiterleitungs-Header kann jeder Client fälschen und so das Rate-Limit umgehen. */
     public static function client_ip(): string {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-        if ( ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
-            $ip = $_SERVER['HTTP_CF_CONNECTING_IP'];
-        } elseif ( ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
-            $ip = trim( explode( ',', $_SERVER['HTTP_X_FORWARDED_FOR'] )[0] );
-        }
-        return (string) $ip;
+        return (string) ( $_SERVER['REMOTE_ADDR'] ?? '' );
     }
 
     public static function hash_ip( string $ip ): string {

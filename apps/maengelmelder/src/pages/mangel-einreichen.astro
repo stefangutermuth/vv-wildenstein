@@ -254,6 +254,21 @@ const anliegen = Object.entries(ANLIEGEN_LABELS); // [slug, label]
       (import.meta.env.PUBLIC_MELDER_API_BASE as string | undefined) ??
       'https://cms.vv-wildenstein.com/wp-json/vw-melder/v1';
 
+    // Foto neu zeichnen (max. 2000 px, JPEG): entfernt EXIF/GPS. Kann der Browser es nicht lesen, geht das Original.
+    const shrink = async (f: File): Promise<Blob | null> => {
+      try {
+        const bmp = await createImageBitmap(f);
+        const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * k);
+        c.height = Math.round(bmp.height * k);
+        c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+        return await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+      } catch {
+        return null;
+      }
+    };
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       errEl.hidden = true;
@@ -269,13 +284,20 @@ const anliegen = Object.entries(ANLIEGEN_LABELS); // [slug, label]
       }
       btn.disabled = true;
       btn.textContent = 'Wird gesendet …';
+      let serverMsg = '';
       try {
         const fd = new FormData(form);
+        const f = photo.files?.[0];
+        const small = f ? await shrink(f) : null;
+        if (f && small) fd.set('photo', small, f.name.replace(/\.[^.]*$/, '') + '.jpg');
         const res = await fetch(`${API_BASE}/submit`, { method: 'POST', body: fd });
-        if (!res.ok) throw new Error('Server antwortete mit ' + res.status);
+        if (!res.ok) {
+          serverMsg = (await res.json().catch(() => null))?.message ?? '';
+          throw new Error('Server antwortete mit ' + res.status);
+        }
         window.location.href = '/vielen-dank';
       } catch (err) {
-        errEl.textContent = 'Die Meldung konnte nicht gesendet werden. Bitte später erneut versuchen.';
+        errEl.textContent = serverMsg || 'Die Meldung konnte nicht gesendet werden. Bitte später erneut versuchen.';
         errEl.hidden = false;
         btn.disabled = false;
         btn.textContent = 'Meldung einreichen';

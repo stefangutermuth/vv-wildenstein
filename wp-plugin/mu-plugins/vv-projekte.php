@@ -29,15 +29,11 @@ final class VV_Projekte {
 	const TYP = 'projekt';
 	const TAX = 'projektkategorie';
 
-	/** Seite „Projekte“ (/projekte/): Übersicht und Brotkrume über jedem Projekt. */
-	const UEBERSICHT = 36468;
-
 	public static function init(): void {
 		add_action( 'init', array( __CLASS__, 'registriere' ) );
 		// Nach ACF, das die Taxonomie „gemeindeteil“ anlegt.
 		add_action( 'init', array( __CLASS__, 'ortsteile' ), 20 );
 		add_filter( 'vc_check_post_type_validation', array( __CLASS__, 'seitenbaukasten' ), 10, 2 );
-		add_filter( 'us_breadcrumbs_output', array( __CLASS__, 'brotkrumen' ), 10, 2 );
 	}
 
 	public static function registriere(): void {
@@ -110,74 +106,6 @@ final class VV_Projekte {
 			return true;
 		}
 		return $gueltig;
-	}
-
-	/**
-	 * Brotkrumen „Start › Projekte › Projekt“ wie bei den früheren Unterseiten.
-	 *
-	 * Das Theme (Impreza) setzt bei eigenen Inhaltstypen sonst die erste
-	 * öffentliche Taxonomie ein, hier den Ortsteil: „Start › Grünhainichen ›
-	 * Projekt“, mit Verweis auf ein Ortsteil-Archiv. Deshalb wird die Kette hier
-	 * mit dem eigenen Baustein des Themes neu gebaut, nur mit der Seite
-	 * „Projekte“ an der Stelle der automatischen Vorfahren.
-	 */
-	public static function brotkrumen( $ausgabe, $a ) {
-		if (
-			null !== $ausgabe
-			|| ! is_singular( self::TYP )
-			|| ! class_exists( 'US_Breadcrumbs' )
-			|| ! function_exists( 'us_implode_atts' )
-		) {
-			return $ausgabe;
-		}
-
-		$items   = array();
-		$gesetzt = false;
-		foreach ( (array) ( $a['items'] ?? array() ) as $item ) {
-			$quelle = is_array( $item ) && ! empty( $item['source'] ) ? $item['source'] : 'auto';
-			if ( 'auto' === $quelle ) {
-				if ( ! $gesetzt ) {
-					$items[] = array( 'source' => 'page', 'page' => self::UEBERSICHT );
-					$gesetzt = true;
-				}
-				continue;
-			}
-			$items[] = $item;
-		}
-		if ( ! $gesetzt ) {
-			$items[] = array( 'source' => 'page', 'page' => self::UEBERSICHT );
-		}
-
-		// Wie im Element-Template des Themes (templates/elements/breadcrumbs.php)
-		$atts      = (array) ( $a['atts'] ?? array() );
-		$item_atts = (array) ( $a['item_atts'] ?? array() );
-		$link_attr = $name_attr = $position_attr = '';
-		if ( ! empty( $a['schema'] ) ) {
-			$atts['itemscope']      = '';
-			$atts['itemtype']       = 'http://schema.org/BreadcrumbList';
-			$item_atts['itemscope'] = '';
-			$item_atts['itemprop']  = 'itemListElement';
-			$item_atts['itemtype']  = 'http://schema.org/ListItem';
-			$link_attr              = ' itemprop="item"';
-			$name_attr              = ' itemprop="name"';
-			$position_attr          = ' itemprop="position"';
-		}
-
-		$kette = new US_Breadcrumbs(
-			(string) ( $a['delimiter'] ?? '' ),
-			$items,
-			'<div' . us_implode_atts( $item_atts ) . '>',
-			'</div>',
-			$link_attr,
-			$name_attr,
-			$position_attr,
-			! empty( $a['show_current'] ),
-			false,
-			false
-		);
-		$html = $kette->render();
-
-		return '' === $html ? '' : '<nav' . us_implode_atts( $atts ) . '>' . $html . '</nav>';
 	}
 }
 

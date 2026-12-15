@@ -149,7 +149,6 @@ final class VW_Events_Frontend_Form {
                     $when      = vw_events_format_date_range( $start, $end, $all_day, ' · ' );
                     $loc_name  = (string) get_post_meta( $post_id, '_vw_event_location_name', true );
                     $standorte = wp_get_post_terms( $post_id, 'vw_standort', [ 'fields' => 'names' ] );
-                    ?>
                     [ $cal_day, $cal_month ] = vw_events_calendar_leaf( $post_id );
                     $thumb_url = has_post_thumbnail() ? get_the_post_thumbnail_url( $post_id, 'large' ) : '';
                     ?>

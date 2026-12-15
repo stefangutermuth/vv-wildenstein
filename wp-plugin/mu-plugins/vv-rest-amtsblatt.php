@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: VV — Amtsblatt-Ausgaben als REST
- * Description: Reicht dem CPT amtsblatt_download das Feld vv_amtsblatt (PDF, Größe, Datum, Ausgabennummer) in wp/v2 nach und liefert dieselben Daten unter /wp-json/vvw/v1/amtsblatt.
+ * Description: Reicht dem CPT amtsblatt_download das Feld vv_amtsblatt (PDF, Größe, Datum, Ausgabennummer) in wp/v2 nach.
  * Version:     1.1.0
  *
  * Warum: wp/v2/amtsblatt_download liefert weder die ACF-Felder (acf = [])
@@ -10,20 +10,11 @@
  * `datei_url` bzw. `datei` (Attachment-ID) — genau die liest dieses Plugin
  * aus, mehr nicht.
  *
- * ZWEI WEGE, absichtlich:
- *
- *  1. register_rest_field: hängt `vv_amtsblatt` an wp/v2/amtsblatt_download.
- *     Genau so lesen es die drei Astro-Frontends (Verband, Grünhainichen,
- *     Börnichen) — sie brauchen aus derselben Abfrage auch die Taxonomie
- *     `downloadkategorie` und den Titel, und sie blättern über wp/v2.
- *     Dieses Feld fehlte bis Version 1.1.0: das Plugin registrierte NUR die
- *     Route unten. Die Frontends lasen also ein Feld, das nie ankam — die
- *     Verbandsseite zeigte dadurch „Alle 0 Ausgaben", obwohl 71 Ausgaben
- *     vorliegen, weil sie Einträge ohne PDF-Adresse herausfiltert.
- *
- *  2. Die Route /wp-json/vvw/v1/amtsblatt: eine flache, fertig sortierte
- *     Liste. Bleibt bestehen, weil sie ohne Kenntnis der Metafelder
- *     auskommt und sich zum Prüfen von Hand eignet.
+ * register_rest_field hängt `vv_amtsblatt` an wp/v2/amtsblatt_download.
+ * Genau so lesen es die drei Astro-Frontends (Verband, Grünhainichen,
+ * Börnichen). Dieses Feld fehlte bis Version 1.1.0: das Plugin registrierte
+ * NUR eine eigene Route (vvw/v1/amtsblatt, inzwischen entfernt, weil nichts
+ * sie las). Die Verbandsseite zeigte dadurch „Alle 0 Ausgaben".
  *
  * Ablage: wp-content/mu-plugins/vv-rest-amtsblatt.php (vv-wildenstein.com)
  */
@@ -31,12 +22,6 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 add_action( 'rest_api_init', function () {
-
-	register_rest_route( 'vvw/v1', '/amtsblatt', [
-		'methods'             => 'GET',
-		'permission_callback' => '__return_true',
-		'callback'            => 'vv_amtsblatt_rest',
-	] );
 
 	register_rest_field( 'amtsblatt_download', 'vv_amtsblatt', [
 		'get_callback' => static function ( $post ) {
@@ -100,41 +85,5 @@ function vv_amtsblatt_daten( int $id ): array {
 		'veroeffentlicht' => $veroeffentlicht ?: null,
 		'ausgabeMonat'    => $monat,
 		'ausgabeJahr'     => $jahr,
-	];
-}
-
-function vv_amtsblatt_rest() {
-
-	$posts = get_posts( [
-		'post_type'      => 'amtsblatt_download',
-		'post_status'    => 'publish',
-		'posts_per_page' => 500,
-		'orderby'        => 'date',
-		'order'          => 'DESC',
-	] );
-
-	$items = [];
-	foreach ( $posts as $p ) {
-		$d = vv_amtsblatt_daten( $p->ID );
-
-		$items[] = [
-			'id'           => $p->ID,
-			'titel'        => html_entity_decode( get_the_title( $p ), ENT_QUOTES, 'UTF-8' ),
-			'datum'        => (string) $d['veroeffentlicht'],
-			'jahr'         => substr( (string) $d['veroeffentlicht'], 0, 4 ),
-			'pdfUrl'       => (string) $d['pdfUrl'],
-			'groesse'      => $d['groesse'],
-			'ausgabeMonat' => $d['ausgabeMonat'],
-			'ausgabeJahr'  => $d['ausgabeJahr'],
-		];
-	}
-
-	// Nach echtem Veröffentlichungsdatum absteigend (ACF-Datum weicht z. T. vom Post-Datum ab).
-	usort( $items, static fn( $a, $b ) => strcmp( $b['datum'], $a['datum'] ) );
-
-	return [
-		'anzahl' => count( $items ),
-		'stand'  => current_time( 'c' ),
-		'items'  => $items,
 	];
 }

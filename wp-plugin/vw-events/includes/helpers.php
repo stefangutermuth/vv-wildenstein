@@ -6,26 +6,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  */
 final class VW_Events_Helpers {
 
-    public const META_KEYS_PUBLIC = [
-        '_vw_event_start',
-        '_vw_event_end',
-        '_vw_event_all_day',
-        '_vw_event_repeat',
-        '_vw_event_repeat_until',
-        '_vw_event_location_name',
-        '_vw_event_location_addr',
-        '_vw_event_organizer_name',
-        '_vw_event_url',
-    ];
-
-    public const META_KEYS_PRIVATE = [
-        '_vw_event_organizer_email',
-        '_vw_event_submitter_name',
-        '_vw_event_submitter_email',
-        '_vw_event_submission_ip',
-        '_vw_event_source',
-    ];
-
     public const STANDORT_DEFAULTS = [
         'gruenhainichen' => 'Grünhainichen',
         'borstendorf'    => 'Borstendorf',
@@ -107,14 +87,9 @@ final class VW_Events_Helpers {
         ];
     }
 
+    /** Nur REMOTE_ADDR: Weiterleitungs-Header kann jeder Client fälschen und so das Rate-Limit umgehen. */
     public static function client_ip(): string {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-        if ( ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
-            $ip = $_SERVER['HTTP_CF_CONNECTING_IP'];
-        } elseif ( ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
-            $ip = trim( explode( ',', $_SERVER['HTTP_X_FORWARDED_FOR'] )[0] );
-        }
-        return (string) $ip;
+        return (string) ( $_SERVER['REMOTE_ADDR'] ?? '' );
     }
 
     public static function hash_ip( string $ip ): string {
@@ -147,9 +122,10 @@ function vw_events_calendar_leaf( int $post_id ): array {
  *   1) Start liegt in der Zukunft, ODER
  *   2) Ende liegt in der Zukunft (aktuell laufende mehrtägige Events), ODER
  *   3) Event ist eine Dauerveranstaltung (_vw_event_repeat != 'none')
+ * Mit $from wird statt „jetzt" ab diesem Zeitpunkt gerechnet.
  */
-function vw_events_meta_query_relevant(): array {
-    $now = current_time( 'Y-m-d\TH:i:s' );
+function vw_events_meta_query_relevant( string $from = '' ): array {
+    $now = $from !== '' ? $from : current_time( 'Y-m-d\TH:i:s' );
     return [
         'relation' => 'OR',
         [

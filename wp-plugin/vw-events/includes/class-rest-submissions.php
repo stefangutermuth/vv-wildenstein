@@ -10,6 +10,19 @@ final class VW_Events_REST_Submissions {
 
     public static function init(): void {
         add_action( 'rest_api_init', [ __CLASS__, 'register' ] );
+        add_action( 'wp_trash_post', [ __CLASS__, 'on_trash' ] );
+    }
+
+    /** Abgelehnte Einreichung (pending → Papierkorb): hochgeladenes Foto gleich mit löschen. */
+    public static function on_trash( $post_id ): void {
+        $post = get_post( $post_id );
+        if ( ! $post || $post->post_type !== 'vw_event' || $post->post_status !== 'pending' ) { return; }
+        if ( get_post_meta( $post->ID, '_vw_event_source', true ) !== 'frontend_form' ) { return; }
+        $att_id = (int) get_post_thumbnail_id( $post );
+        // Nur das Foto dieser Einreichung, kein Bild aus der Mediathek, das woanders hängt.
+        if ( $att_id && (int) get_post_field( 'post_parent', $att_id ) === (int) $post->ID ) {
+            wp_delete_attachment( $att_id, true );
+        }
     }
 
     public static function register(): void {
@@ -133,22 +146,7 @@ final class VW_Events_REST_Submissions {
         }
 
         // Meta
-        // Kommt trotz Pflichtfeld kein Startdatum an (unvollständige Eingabe im
-        // datetime-local-Feld überträgt einen leeren Wert), wird es aus dem
-        // Titel gelesen und der Termin als ganztägig eingesetzt — sonst läge
-        // eine Einreichung unsichtbar im System.
         $start = sanitize_text_field( $start );
-        if ( trim( $start ) === '' && function_exists( 'vw_events_datum_aus_titel' ) ) {
-            $treffer = vw_events_datum_aus_titel( (string) $title );
-            if ( $treffer ) {
-                $start    = $treffer['start'] . 'T00:00';
-                $all_day  = true;
-                if ( $end === '' && ! empty( $treffer['end'] ) ) {
-                    $end = $treffer['end'] . 'T00:00';
-                }
-                update_post_meta( $post_id, '_vw_event_aus_titel', $treffer['start'] );
-            }
-        }
         update_post_meta( $post_id, '_vw_event_start', $start );
         if ( $end !== '' )            update_post_meta( $post_id, '_vw_event_end', sanitize_text_field( $end ) );
         update_post_meta( $post_id, '_vw_event_all_day', $all_day );
@@ -180,7 +178,13 @@ final class VW_Events_REST_Submissions {
 
             if ( ! is_wp_error( $attach_id ) ) {
                 set_post_thumbnail( $post_id, $attach_id );
-                self::strip_exif( get_attached_file( $attach_id ) );
+                $datei    = get_attached_file( $attach_id );
+                $original = wp_get_original_image_path( $attach_id );
+                self::strip_exif( $datei );
+                // Bei großen/gedrehten Bildern behält WordPress das Original mit allen Metadaten (GPS).
+                if ( $original && $original !== $datei ) {
+                    self::strip_exif( $original );
+                }
             }
         }
 
@@ -202,7 +206,10 @@ final class VW_Events_REST_Submissions {
             if ( $img ) { imagejpeg( $img, $path, 90 ); imagedestroy( $img ); }
         } elseif ( $mime === 'image/png' && function_exists( 'imagecreatefrompng' ) ) {
             $img = @imagecreatefrompng( $path );
-            if ( $img ) { imagepng( $img, $path ); imagedestroy( $img ); }
+            if ( $img ) { imagesavealpha( $img, true ); imagepng( $img, $path ); imagedestroy( $img ); }
+        } elseif ( $mime === 'image/webp' && function_exists( 'imagecreatefromwebp' ) && function_exists( 'imagewebp' ) ) {
+            $img = @imagecreatefromwebp( $path );
+            if ( $img ) { imagesavealpha( $img, true ); imagewebp( $img, $path, 90 ); imagedestroy( $img ); }
         }
     }
 }

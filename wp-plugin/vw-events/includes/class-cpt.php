@@ -6,7 +6,6 @@ final class VW_Events_CPT {
     public static function init(): void {
         add_action( 'init', [ __CLASS__, 'register_post_type' ] );
         add_action( 'init', [ __CLASS__, 'register_taxonomies' ] );
-        add_action( 'init', [ __CLASS__, 'ensure_default_terms' ], 20 );
     }
 
     public static function register_post_type(): void {

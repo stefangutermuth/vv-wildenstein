@@ -76,6 +76,7 @@ function vv_deploy_is_relevant_post_type( $post_type ) {
 		'vvw_stelle',          // Stellenanzeigen (rest_base: stellenanzeigen)
 		'vvw_room',            // Raumvermietung
 		'projekt',             // Projekte: /projekte und /projekte/<slug> (rest_base: projekte)
+		'wpdmpro',             // Downloads (WordPress Download Manager)
 	);
 	if ( in_array( $post_type, $relevant, true ) ) {
 		return true;
@@ -91,30 +92,42 @@ function vv_deploy_is_relevant_post_type( $post_type ) {
 	return (bool) apply_filters( 'vv_deploy_relevant_post_type', false, $post_type );
 }
 
-/** Beim Speichern/Aktualisieren eines Beitrags oder Termins. */
-add_action( 'save_post', function ( $post_id, $post, $update ) {
-	if ( wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) ) {
+/**
+ * Veröffentlichen, Ändern, Zurückziehen: nur wenn der Inhalt vorher oder
+ * nachher öffentlich ist. transition_post_status feuert bei jedem Speichern,
+ * auch publish → publish, und deckt damit Bearbeitungen ab.
+ */
+add_action( 'transition_post_status', function ( $new_status, $old_status, $post ) {
+	if ( wp_is_post_autosave( $post ) || wp_is_post_revision( $post ) ) {
 		return;
 	}
 	if ( ! vv_deploy_is_relevant_post_type( $post->post_type ) ) {
 		return;
 	}
-	// Nur veröffentlichte Inhalte (Entwürfe/Auto-Drafts ignorieren).
-	if ( 'publish' !== $post->post_status ) {
+	if ( 'publish' !== $new_status && 'publish' !== $old_status ) {
 		return;
 	}
-	vv_deploy_trigger( "save:{$post->post_type}#{$post_id}" );
+	vv_deploy_trigger( "status:{$old_status}>{$new_status}:{$post->post_type}#{$post->ID}" );
 }, 10, 3 );
 
-/** Beim Löschen (Papierkorb / endgültig) bzw. Wiederherstellen. */
-foreach ( array( 'trashed_post', 'untrashed_post', 'deleted_post' ) as $hook ) {
-	add_action( $hook, function ( $post_id ) use ( $hook ) {
+/** Papierkorb, Wiederherstellen, endgültiges Löschen: nur bei zuvor veröffentlichten Inhalten. */
+foreach ( array( 'trashed_post', 'untrashed_post', 'before_delete_post' ) as $hook ) {
+	add_action( $hook, function ( $post_id, $previous_status = '' ) use ( $hook ) {
 		$post = get_post( $post_id );
-		if ( $post && ! vv_deploy_is_relevant_post_type( $post->post_type ) ) {
+		if ( ! $post || ! vv_deploy_is_relevant_post_type( $post->post_type ) ) {
+			return;
+		}
+		// untrashed_post reicht den Status vor dem Papierkorb mit, die Trash-Meta ist dann schon weg.
+		$war = array(
+			$post->post_status,
+			is_string( $previous_status ) ? $previous_status : '',
+			get_post_meta( $post_id, '_wp_trash_meta_status', true ),
+		);
+		if ( ! in_array( 'publish', $war, true ) ) {
 			return;
 		}
 		vv_deploy_trigger( "{$hook}#{$post_id}" );
-	} );
+	}, 10, 2 );
 }
 
 /**
@@ -138,7 +151,7 @@ add_filter( 'wp_save_image_editor_file', function ( $override, $filename, $image
  */
 foreach ( array( 'created_term', 'edited_term', 'delete_term' ) as $vv_hook ) {
 	add_action( $vv_hook, function ( $term_id, $tt_id, $taxonomy ) use ( $vv_hook ) {
-		$relevant = array( 'profilkategorie', 'gemeindeteil', 'tourismus_kat', 'category', 'gremien', 'downloadkategorie', 'vw_event_category', 'vw_standort', 'vvw_stelle_ort', 'vvw_stelle_art', 'projektkategorie' );
+		$relevant = array( 'profilkategorie', 'gemeindeteil', 'tourismus_kat', 'category', 'gremien', 'downloadkategorie', 'vw_event_category', 'vw_standort', 'vvw_stelle_ort', 'vvw_stelle_art', 'projektkategorie', 'wpdmcategory' );
 		if ( in_array( $taxonomy, $relevant, true ) ) {
 			vv_deploy_trigger( "term:{$vv_hook}:{$taxonomy}#{$term_id}" );
 		}

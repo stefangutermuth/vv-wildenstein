@@ -11,15 +11,15 @@ berührt, nach `wp-content/mu-plugins/` auf vv-wildenstein.com.
 - `vv-rest-downloads.php`
 - `vv-rest-freibad.php`
 - `vv-rest-hinweise.php`
-- `vv-rest-profilfelder.php` — **weicht vom ausgelieferten Stand ab**
-- `vv-rest-amtsblatt.php` — Kopie, abgeglichen am 11.09.2026
+- `wuw-*.php` (fünf Dateien, Kopien vom Server)
+
+`vv-rest-profilfelder.php` und `vv-rest-amtsblatt.php` liegen aktuell nur in `wp-plugin/mu-plugins/` und werden vom Workflow ausgeliefert.
 
 `vv-deploy-webhook.php` ist am 11.09.2026 nach `wp-plugin/mu-plugins/`
 umgezogen: er löst jeden Neubau aus, und eine Datei, die das tut, sollte
 sich nicht auf Handarbeit verlassen.
 
-Sechs weitere Dateien liegen nur auf dem Server und in keinem der beiden
-Ordner: `burst_rest_api_optimizer.php` (fremd, vom Statistik-Plugin) und
-fünf `wuw-*.php`.
+Nur auf dem Server und in keinem der beiden Ordner liegt
+`burst_rest_api_optimizer.php` (fremd, vom Statistik-Plugin).
 
 Siehe [STAND-2026-09-11.md](../STAND-2026-09-11.md), Abschnitt 4.

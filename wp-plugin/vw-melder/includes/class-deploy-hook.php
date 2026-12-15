@@ -71,8 +71,9 @@ final class VW_Melder_Deploy_Hook {
         if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
             return;
         }
-        // Nur relevant, wenn die Meldung öffentlich ist oder gerade war
-        // (Neu-Einreichungen sind „pending" und lösen so KEINEN Build aus).
+        // Nur relevant, wenn die Meldung öffentlich ist oder gerade war. Neu-
+        // Einreichungen sind „pending"; dass auch ihre Begriffe keinen Build
+        // auslösen, stellt on_set_terms sicher.
         if ( $new !== 'publish' && $old !== 'publish' ) {
             return;
         }
@@ -103,6 +104,10 @@ final class VW_Melder_Deploy_Hook {
         if ( get_post_type( (int) $object_id ) !== 'vw_meldung' ) {
             return;
         }
+        // Begriffe an nicht öffentlichen Meldungen (z. B. Neu-Einreichung) ändern die Seite nicht.
+        if ( get_post_status( (int) $object_id ) !== 'publish' ) {
+            return;
+        }
         // Nur wenn sich die Zuordnung wirklich geändert hat
         $before = array_map( 'intval', (array) $old_tt_ids );
         $after  = array_map( 'intval', (array) $tt_ids );
@@ -114,7 +119,7 @@ final class VW_Melder_Deploy_Hook {
         self::trigger();
     }
 
-    /** Feuert höchstens einmal pro Request (fire-and-forget, ohne den Admin zu bremsen). */
+    /** Feuert höchstens einmal pro Request (fire-and-forget). Mehrere Läufe bündelt der Workflow selbst. */
     public static function trigger(): void {
         if ( self::$fired || ! self::enabled() ) {
             return;

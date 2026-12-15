@@ -50,8 +50,8 @@ final class VW_Events_REST_Events {
             'posts_per_page' => $per_page,
             'paged'          => $page,
             'meta_key'       => '_vw_event_start',
-            'orderby'        => 'meta_value',
-            'order'          => 'ASC',
+            // ID als zweites Kriterium: gleiche Startzeiten sonst in wechselnder Reihenfolge, Seiten überlappen.
+            'orderby'        => [ 'meta_value' => 'ASC', 'ID' => 'ASC' ],
             'tax_query'      => [],
             'meta_query'     => [],
         ];
@@ -80,12 +80,8 @@ final class VW_Events_REST_Events {
         $from = (string) $req->get_param( 'from' );
         $to   = (string) $req->get_param( 'to' );
         if ( $from !== '' ) {
-            $args['meta_query'][] = [
-                'key'     => '_vw_event_start',
-                'value'   => $from,
-                'compare' => '>=',
-                'type'    => 'DATETIME',
-            ];
+            // Auch laufende mehrtägige Termine und Dauerveranstaltungen.
+            $args['meta_query'][] = vw_events_meta_query_relevant( $from );
         }
         if ( $to !== '' ) {
             $args['meta_query'][] = [
