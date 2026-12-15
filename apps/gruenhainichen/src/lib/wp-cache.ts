@@ -238,7 +238,14 @@ export async function cachedFetch(url: string, init: RequestInit = {}, wpBase = 
   } catch { /* miss */ }
 
   // 2) Live fetchen + speichern
-  const res = await holeMitZeitgrenze(url, init, ABRUF_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await holeMitZeitgrenze(url, init, ABRUF_TIMEOUT_MS);
+  } catch (err) {
+    meldeAbrufFehler(url, (err as Error).message);
+    throw err;
+  }
+  if (res.status >= 500 || res.status === 429) meldeAbrufFehler(url, `HTTP ${res.status}`);
   if (!res.ok) return res;
   const body = await res.text();
   try {
@@ -250,6 +257,16 @@ export async function cachedFetch(url: string, init: RequestInit = {}, wpBase = 
     status: res.status,
     headers: res.headers,
   });
+}
+
+/** Fehlgeschlagene Abrufe dieses Baus. Die Integration `wp-abruf-waechter` in
+ *  astro.config.mjs bricht den Bau am Ende ab, wenn hier etwas steht: Sonst
+ *  ginge eine Seite mit fehlenden Inhalten live, und `rsync --delete` löschte
+ *  die fehlenden Seiten vom Server (19.11.2026: 56 statt 945 Seiten). */
+function meldeAbrufFehler(url: string, grund: string): void {
+  const liste = ((globalThis as any).__wpAbrufFehler ??= []) as string[];
+  liste.push(`${grund}: ${url}`);
+  console.warn(`[wp-cache] Abruf fehlgeschlagen (${grund}): ${url}`);
 }
 
 /** Optional für Debug-Ausgabe am Ende des Builds */

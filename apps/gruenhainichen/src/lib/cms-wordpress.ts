@@ -98,26 +98,12 @@ function isPlaceholderUrl(url: string): boolean {
   return PLACEHOLDER_PATTERNS.some((p) => p.test(url));
 }
 
-/** Wieviele Pages à PER_PAGE wir maximal holen. Aktuell 5 = bis zu 500 Posts. */
-const MAX_PAGES = 5;
-
-/** Timeout pro WP-Anfrage (ms). Verhindert, dass der Astro-Dev-Server bei
- *  langsam reagierender WP-Site komplett hängen bleibt. */
-const FETCH_TIMEOUT_MS = 8000;
-
-async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = FETCH_TIMEOUT_MS): Promise<Response> {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    return await cachedFetch(url, { ...init, signal: ctrl.signal }, WP_BASE);
-  } finally {
-    clearTimeout(t);
-  }
-}
+/** Das Zeitlimit setzt cachedFetch (30 s je Abruf). */
+const fetchWithTimeout = (url: string, init: RequestInit = {}) => cachedFetch(url, init, WP_BASE);
 
 export async function fetchWordPressNews(): Promise<NewsItem[]> {
   const all: WPPost[] = [];
-  for (let page = 1; page <= MAX_PAGES; page++) {
+  for (let page = 1; ; page++) {
     const url = new URL(`${WP_BASE}/posts`);
     url.searchParams.set('per_page', String(PER_PAGE));
     url.searchParams.set('page', String(page));
@@ -125,15 +111,10 @@ export async function fetchWordPressNews(): Promise<NewsItem[]> {
     url.searchParams.set('orderby', 'date');
     url.searchParams.set('order', 'desc');
 
-    let res: Response;
-    try {
-      res = await fetchWithTimeout(url.toString(), {
-        headers: { Accept: 'application/json', ...buildAuthHeader() },
-      });
-    } catch (err) {
-      console.warn(`[cms-wp] page ${page} Timeout/Abort:`, (err as Error).message);
-      break; // bei Timeout bisher gesammelte Posts zurückgeben statt komplett zu scheitern
-    }
+    // Kein Abfangen: Eine halbe Liste würde die übrigen Beitragsseiten löschen.
+    const res = await fetchWithTimeout(url.toString(), {
+      headers: { Accept: 'application/json', ...buildAuthHeader() },
+    });
     if (!res.ok) {
       // WP gibt 400 zurück, wenn page > vorhandene Seiten → Schleife beenden.
       if (page === 1) throw new Error(`WP REST ${res.status} ${res.statusText} (${url.pathname})`);
@@ -292,26 +273,19 @@ export async function fetchWordPressEvents(opts: { includePast?: boolean } = {})
   }
   const from = fromDate.toISOString().slice(0, 19);
 
-  // Plugin limitiert per_page auf 100. Bei includePast holen wir paginiert bis
-  // die Antwort leer bleibt oder wir die Sicherheitsgrenze erreichen.
-  const MAX_PAGES = opts.includePast ? 6 : 2;
+  // Plugin limitiert per_page auf 100: seitenweise holen, bis eine Seite kürzer ist.
   const all: VWEvent[] = [];
-  for (let page = 1; page <= MAX_PAGES; page++) {
+  for (let page = 1; ; page++) {
     const url = new URL(`${VW_EVENTS_BASE}/events`);
     url.searchParams.set('per_page', '100');
     url.searchParams.set('from', from);
     url.searchParams.set('page', String(page));
 
-    let res: Response;
-    try {
-      res = await fetchWithTimeout(url.toString(), { headers: { Accept: 'application/json' } });
-    } catch (err) {
-      console.warn(`[cms-wp] vw-events page ${page} Timeout/Abort:`, (err as Error).message);
-      break;
-    }
+    const res = await fetchWithTimeout(url.toString(), { headers: { Accept: 'application/json' } });
     if (!res.ok) {
-      console.warn(`[cms-wp] vw-events page ${page} ${res.status} ${res.statusText} → stop`);
-      break;
+      // Hinter der letzten Seite antwortet WordPress mit 400; alles andere ist ein Fehler.
+      if (page > 1 && res.status === 400) break;
+      throw new Error(`vw-events ${res.status} ${res.statusText} (Seite ${page})`);
     }
     const batch = (await res.json()) as VWEvent[];
     if (!Array.isArray(batch) || batch.length === 0) break;
@@ -370,7 +344,7 @@ function mapVWEvent(ev: VWEvent): EventItem | null {
     teaser: decodeEntities(stripHtml(ev.description_html)).trim().slice(0, 180),
     featured: false,
     image: ev.image?.url,
-    href: ev.permalink,
+    href: `/veranstaltungen/${ev.slug}/`,
     // Ganztägig oder Startzeit 00:00 (Redaktion hat nur ein Datum erfasst):
     // In beiden Fällen wäre „00:00 Uhr" eine falsche Angabe.
     allDay: ev.all_day || /T00:00/.test(String(ev.start)),
@@ -428,24 +402,8 @@ function decodeEntities(html: string): string {
   });
 }
 
-export interface GrhStelle {
-  id: number;
-  slug: string;
-  titel: string;
-  beschreibungHtml: string;
-  arbeitgeber?: string;
-  ort?: string;
-  umfang?: string;
-  ab?: string;
-  frist?: string;
-  bis?: string;
-  email?: string;
-  telefon?: string;
-  website?: string;
-  datei?: { url: string; typ: string; name: string };
-  orte: string[];
-  art: string[];
-}
+export type { GrhStelle } from '@vv/design-system/stelle.ts';
+import type { GrhStelle } from '@vv/design-system/stelle.ts';
 
 /**
  * Stellenanzeigen aus dem Redaktionssystem (Inhaltstyp vvw_stelle).

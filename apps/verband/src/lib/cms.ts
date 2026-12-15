@@ -51,15 +51,8 @@ const SOURCE = (
 ).toLowerCase();
 
 export async function getNews(): Promise<NewsItem[]> {
-  if (SOURCE === 'wordpress') {
-    try {
-      const items = await fetchWordPressNews();
-      if (items.length > 0) return sortByDateDesc(items);
-      console.warn('[cms] WordPress lieferte 0 Posts — fallback zu local');
-    } catch (err) {
-      console.warn('[cms] WordPress-Fetch fehlgeschlagen — fallback zu local:', err);
-    }
-  }
+  // Kein Rückfall auf Beispieldaten: Ein Fehler bricht den Bau ab, die alte Seite bleibt online.
+  if (SOURCE === 'wordpress') return sortByDateDesc(await fetchWordPressNews());
   return sortByDateDesc(await getLocalNews());
 }
 

@@ -91,15 +91,8 @@ const SOURCE = (
 ).toLowerCase();
 
 export async function getNews(): Promise<NewsItem[]> {
-  if (SOURCE === 'wordpress') {
-    try {
-      const items = await fetchWordPressNews();
-      if (items.length > 0) return sortByDateDesc(items);
-      console.warn('[cms] WordPress lieferte 0 Posts — fallback zu local');
-    } catch (err) {
-      console.warn('[cms] WordPress-Fetch fehlgeschlagen — fallback zu local:', err);
-    }
-  }
+  // Kein Rückfall auf Beispieldaten: Ein Fehler bricht den Bau ab, die alte Seite bleibt online.
+  if (SOURCE === 'wordpress') return sortByDateDesc(await fetchWordPressNews());
   return sortByDateDesc(await getLocalNews());
 }
 
@@ -143,15 +136,7 @@ export interface EventItem {
 }
 
 export async function getEvents(): Promise<EventItem[]> {
-  if (SOURCE === 'wordpress') {
-    try {
-      const items = await fetchWordPressEvents();
-      if (items.length > 0) return items;
-      console.warn('[cms] vw-events lieferte 0 Events — fallback zu local');
-    } catch (err) {
-      console.warn('[cms] vw-events-Fetch fehlgeschlagen — fallback zu local:', err);
-    }
-  }
+  if (SOURCE === 'wordpress') return fetchWordPressEvents();
   return getLocalEvents();
 }
 
@@ -249,25 +234,11 @@ export type ProfileItem = CptEntry;
 export type TourismusItem = CptEntry;
 
 export async function getProfiles(): Promise<ProfileItem[]> {
-  if (SOURCE === 'wordpress') {
-    try {
-      return await fetchProfiles();
-    } catch (err) {
-      console.warn('[cms] profile-Fetch fehlgeschlagen:', err);
-    }
-  }
-  return [];
+  return SOURCE === 'wordpress' ? fetchProfiles() : [];
 }
 
 export async function getTourismus(): Promise<TourismusItem[]> {
-  if (SOURCE === 'wordpress') {
-    try {
-      return await fetchTourismus();
-    } catch (err) {
-      console.warn('[cms] tourismus-Fetch fehlgeschlagen:', err);
-    }
-  }
-  return [];
+  return SOURCE === 'wordpress' ? fetchTourismus() : [];
 }
 
 export function getCmsSource(): 'local' | 'wordpress' {

@@ -106,36 +106,32 @@ export interface VVKontakt {
   anschrift?: string;
 }
 
-const FETCH_TIMEOUT_MS = 8000;
-
 import { cachedFetch } from './wp-cache';
 
-async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = FETCH_TIMEOUT_MS): Promise<Response> {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    return await cachedFetch(url, { ...init, signal: ctrl.signal }, WP_BASE);
-  } finally {
-    clearTimeout(t);
-  }
-}
+/** Das Zeitlimit setzt cachedFetch (30 s je Abruf). */
+const fetchWithTimeout = (url: string, init: RequestInit = {}) => cachedFetch(url, init, WP_BASE);
 
+/** Holt alle Seiten, außer der Aufrufer begrenzt selbst per `per_page`.
+ *  Fehler werfen: Eine leere Liste würde alle zugehörigen Seiten löschen. */
 async function fetchJson<T>(endpoint: string, params: Record<string, string> = {}): Promise<T[]> {
-  const url = new URL(`${WP_BASE}/${endpoint}`);
-  url.searchParams.set('per_page', String(PER_PAGE));
-  url.searchParams.set('_embed', 'wp:featuredmedia,wp:term,wp:attachment');
-  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  try {
+  const alle: T[] = [];
+  for (let page = 1; ; page++) {
+    const url = new URL(`${WP_BASE}/${endpoint}`);
+    url.searchParams.set('per_page', String(PER_PAGE));
+    url.searchParams.set('_embed', 'wp:featuredmedia,wp:term,wp:attachment');
+    url.searchParams.set('page', String(page));
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     const res = await fetchWithTimeout(url.toString(), { headers: { Accept: 'application/json', ...authHeader() } });
     if (!res.ok) {
-      console.warn(`[cms-cpt] ${endpoint} → ${res.status}`);
-      return [];
+      // Hinter der letzten Seite antwortet WordPress mit 400.
+      if (page > 1 && res.status === 400) break;
+      throw new Error(`[cms-cpt] ${endpoint} → ${res.status}`);
     }
-    return (await res.json()) as T[];
-  } catch (err) {
-    console.warn(`[cms-cpt] ${endpoint} fetch failed:`, err);
-    return [];
+    const teil = (await res.json()) as T[];
+    alle.push(...teil);
+    if ('per_page' in params || teil.length < PER_PAGE) break;
   }
+  return alle;
 }
 
 function termSlugs(p: WPCPTBase, taxonomy?: string): string[] {

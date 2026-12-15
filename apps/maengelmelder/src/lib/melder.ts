@@ -101,15 +101,22 @@ export const STATUS_LABELS: Record<StatusSlug, string> = {
 async function getJSON<T>(path: string, fallback: T): Promise<T> {
   try {
     const res = await fetch(`${API_BASE}${path}`, { headers: { Accept: 'application/json' } });
-    if (!res.ok) return fallback;
+    if (!res.ok) throw new Error(`${path} → ${res.status}`);
     return (await res.json()) as T;
-  } catch {
+  } catch (err) {
+    // Beim Bau abbrechen: Eine leere Liste ließe `rsync --delete` alle Detailseiten löschen.
+    if (import.meta.env.SSR) throw err;
     return fallback;
   }
 }
 
 export async function getMeldungen(): Promise<Meldung[]> {
-  return getJSON<Meldung[]>('/meldungen?per_page=200', []);
+  const alle: Meldung[] = [];
+  for (let page = 1; ; page++) {
+    const teil = await getJSON<Meldung[]>(`/meldungen?per_page=200&page=${page}`, []);
+    alle.push(...teil);
+    if (teil.length < 200) return alle;
+  }
 }
 
 export async function getGeoJSON(): Promise<GeoCollection> {

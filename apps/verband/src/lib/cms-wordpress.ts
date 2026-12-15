@@ -15,6 +15,11 @@
 import type { NewsItem, NewsCategory, EventItem } from './cms';
 import { zerlegeOeffnungszeiten, type Zeitspanne } from './oeffnungszeiten';
 
+/* Jeder Abruf dieser Datei bricht nach 30 s ab: Ein hängender Server hielt sonst
+   den Bau bis zum 6-Stunden-Limit von GitHub fest. */
+const fetch = (url: string, init: RequestInit = {}) =>
+  globalThis.fetch(url, { signal: AbortSignal.timeout(30_000), ...init });
+
 const WP_BASE =
   (import.meta.env.PUBLIC_WP_API_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_WP_API_BASE : undefined) ??
@@ -1813,19 +1818,8 @@ const EXCLUDED_PAGE_SLUGS = new Set([
 ]);
 
 export async function fetchWordPressPages(): Promise<WPPageItem[]> {
-  const url = new URL(`${WP_BASE}/pages`);
-  url.searchParams.set('per_page', '100');
-  url.searchParams.set('_fields', 'id,slug,parent,title,content');
-
-  const res = await fetch(url.toString(), {
-    headers: { Accept: 'application/json', ...buildAuthHeader() },
-  });
-  if (!res.ok) {
-    // Bewusst hart scheitern: lieber Build-Abbruch (alter Stand bleibt live)
-    // als ein Deployment ohne Inhaltsseiten.
-    throw new Error(`WP REST pages ${res.status} ${res.statusText}`);
-  }
-  const raw = (await res.json()) as WPPageRaw[];
+  // Scheitert hart (fetchAllPages wirft): lieber Build-Abbruch als ein Deployment ohne Inhaltsseiten.
+  const raw = await fetchAllPages<WPPageRaw>('pages', { _fields: 'id,slug,parent,title,content' });
   const postSlugs = await ensurePostSlugs();
   const downloadKarte = await ensureDownloadKarte();
   const eventSlugs = await ensureEventSlugs();

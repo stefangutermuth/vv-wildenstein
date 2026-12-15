@@ -14,6 +14,11 @@
 
 import type { NewsItem, NewsCategory, Ortsteil, EventItem, AmtsblattItem, CptEntry, CptKontakt, CptGalleryImage } from './cms';
 
+/* Jeder Abruf dieser Datei bricht nach 30 s ab: Ein hängender Server hielt sonst
+   den Bau bis zum 6-Stunden-Limit von GitHub fest, und alle Neubauten warteten. */
+const fetch = (url: string, init: RequestInit = {}) =>
+  globalThis.fetch(url, { signal: AbortSignal.timeout(30_000), ...init });
+
 const WP_BASE =
   (import.meta.env.PUBLIC_WP_API_BASE as string | undefined) ??
   (typeof process !== 'undefined' ? process.env.PUBLIC_WP_API_BASE : undefined) ??
@@ -299,21 +304,28 @@ interface VWEvent {
 }
 
 export async function fetchWordPressEvents(): Promise<EventItem[]> {
-  const url = new URL(`${VW_EVENTS_BASE}/events`);
-  url.searchParams.set('per_page', '100');
-  // Plugin filtert nur auf start >= from. Wir setzen from = heute - 14 Tage,
-  // damit aktuell laufende mehrtägige Events (Start in jüngster Vergangenheit,
-  // Ende noch in der Zukunft) noch zurückkommen. Final filtert dann unser
-  // map-Schritt unten auf "end >= now ODER start >= now".
+  // from = heute - 14 Tage, damit laufende mehrtägige Termine noch kommen.
+  // Final filtert der Schritt unten auf "Ende >= jetzt".
   const fromDate = new Date();
   fromDate.setDate(fromDate.getDate() - 14);
-  url.searchParams.set('from', fromDate.toISOString().slice(0, 19));
 
-  const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
-  if (!res.ok) {
-    throw new Error(`vw-events ${res.status} ${res.statusText} (${url.pathname})`);
+  // Die Termine des ganzen Verbands kommen zurück, gefiltert wird erst unten:
+  // darum seitenweise, sonst fielen Börnichen-Termine hinter Nummer 100 weg.
+  const events: VWEvent[] = [];
+  for (let page = 1; ; page++) {
+    const url = new URL(`${VW_EVENTS_BASE}/events`);
+    url.searchParams.set('per_page', '100');
+    url.searchParams.set('page', String(page));
+    url.searchParams.set('from', fromDate.toISOString().slice(0, 19));
+    const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
+    if (!res.ok) {
+      if (page > 1 && res.status === 400) break;
+      throw new Error(`vw-events ${res.status} ${res.statusText} (${url.pathname})`);
+    }
+    const teil = (await res.json()) as VWEvent[];
+    events.push(...teil);
+    if (teil.length < 100) break;
   }
-  const events = (await res.json()) as VWEvent[];
 
   const now = new Date();
   return events
@@ -333,7 +345,9 @@ function mapVWEvent(ev: VWEvent): EventItem | null {
   if (!ev.start) return null;
   const startDate = new Date(ev.start);
   if (Number.isNaN(startDate.valueOf())) return null;
-  const endDate = ev.end ? new Date(ev.end) : undefined;
+  let endDate = ev.end ? new Date(ev.end) : undefined;
+  // Gleicher Kalendertag: kein mehrtägiger Termin (sonst „23.08. – 23.08.").
+  if (endDate && endDate.toDateString() === startDate.toDateString()) endDate = undefined;
 
   // Nur Börnichen-relevante Events: „boernichen"-markiert ODER ohne Ortsteil.
   // Events eines reinen Grünhainichen-Ortsteils fallen raus.
@@ -536,24 +550,8 @@ export async function fetchTourismus(): Promise<CptEntry[]> {
   return list.map(mapCpt);
 }
 
-export interface GrhStelle {
-  id: number;
-  slug: string;
-  titel: string;
-  beschreibungHtml: string;
-  arbeitgeber?: string;
-  ort?: string;
-  umfang?: string;
-  ab?: string;
-  frist?: string;
-  bis?: string;
-  email?: string;
-  telefon?: string;
-  website?: string;
-  datei?: { url: string; typ: string; name: string };
-  orte: string[];
-  art: string[];
-}
+export type { GrhStelle } from '@vv/design-system/stelle.ts';
+import type { GrhStelle } from '@vv/design-system/stelle.ts';
 
 /**
  * Stellenanzeigen aus dem Redaktionssystem (Inhaltstyp vvw_stelle).

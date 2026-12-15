@@ -4,6 +4,19 @@ import sitemap from '@astrojs/sitemap';
 export default defineConfig({
   site: 'https://www.gruenhainichen.com',
   integrations: [
+    {
+      // Bricht den Bau ab, wenn ein WordPress-Abruf scheiterte (src/lib/wp-cache.ts).
+      // Dann wird nichts hochgeladen, und die alte Seite bleibt online.
+      name: 'wp-abruf-waechter',
+      hooks: {
+        'astro:build:done': () => {
+          const fehler = globalThis.__wpAbrufFehler ?? [];
+          if (fehler.length) {
+            throw new Error(`${fehler.length} WordPress-Abrufe fehlgeschlagen, Bau abgebrochen:\n${fehler.slice(0, 10).join('\n')}`);
+          }
+        },
+      },
+    },
     sitemap({
       // Seiten, die für die Suche keinen Wert haben oder Nutzerzustand brauchen.
       filter: (page) =>

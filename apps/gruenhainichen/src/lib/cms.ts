@@ -5,8 +5,8 @@
  *   - "local"     → liest aus Astro Content Collections (Phase 1, Default)
  *   - "wordpress" → fetched aus dem WordPress-REST von vv-wildenstein.com (Phase 2)
  *
- * Events bleiben aktuell immer lokal — das WP nutzt das Events-Manager-Plugin,
- * das keine REST-Endpunkte für Events liefert. Wir lösen das in Phase 2.5.
+ * Bei "wordpress" gibt es keinen Rückfall auf die lokalen Beispieldaten: Ein
+ * Fehler bricht den Bau ab, und die alte Seite bleibt online.
  */
 
 import type { CollectionEntry } from 'astro:content';
@@ -42,15 +42,7 @@ const SOURCE = (
 ).toLowerCase();
 
 export async function getNews(): Promise<NewsItem[]> {
-  if (SOURCE === 'wordpress') {
-    try {
-      const items = await fetchWordPressNews();
-      if (items.length > 0) return sortByDateDesc(items);
-      console.warn('[cms] WordPress lieferte 0 Posts — fallback zu local');
-    } catch (err) {
-      console.warn('[cms] WordPress-Fetch fehlgeschlagen — fallback zu local:', err);
-    }
-  }
+  if (SOURCE === 'wordpress') return sortByDateDesc(await fetchWordPressNews());
   return sortByDateDesc(await getLocalNews());
 }
 
@@ -93,17 +85,15 @@ export interface EventItem {
   descriptionHtml?: string;
 }
 
-export async function getEvents(opts: { includePast?: boolean } = {}): Promise<EventItem[]> {
-  if (SOURCE === 'wordpress') {
-    try {
-      const items = await fetchWordPressEvents(opts);
-      if (items.length > 0) return items;
-      console.warn('[cms] vw-events lieferte 0 Events — fallback zu local');
-    } catch (err) {
-      console.warn('[cms] vw-events-Fetch fehlgeschlagen — fallback zu local:', err);
-    }
+/* Einmal pro Bau holen: Das Menü fragt auf fast jeder Seite danach. */
+const eventsLaufend = new Map<boolean, Promise<EventItem[]>>();
+
+export function getEvents(opts: { includePast?: boolean } = {}): Promise<EventItem[]> {
+  const past = !!opts.includePast;
+  if (!eventsLaufend.has(past)) {
+    eventsLaufend.set(past, SOURCE === 'wordpress' ? fetchWordPressEvents(opts) : getLocalEvents());
   }
-  return getLocalEvents();
+  return eventsLaufend.get(past)!;
 }
 
 async function getLocalEvents(): Promise<EventItem[]> {
