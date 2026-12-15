@@ -1,0 +1,10 @@
+{
+  "name": "@vv/design-system",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Gemeinsame Bausteine von gruenhainichen.com und boernichen.de. Eine Änderung hier gilt für beide Seiten.",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  }
+}

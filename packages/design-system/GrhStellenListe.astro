@@ -6,7 +6,7 @@
  * wird verlinkt. Die Felder darüber (Arbeitgeber, Ort, Umfang, Frist) machen
  * die Anzeige lesbar, ohne sie zu öffnen, und sind durchsuchbar.
  */
-import type { GrhStelle } from '../../lib/cms-wordpress';
+import type { GrhStelle } from './stelle.ts';
 
 interface Props { stellen: GrhStelle[] }
 const { stellen } = Astro.props;

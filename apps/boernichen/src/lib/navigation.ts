@@ -9,7 +9,7 @@ export type NavItem = {
 
 /**
  * Master-Navigation der Website. Wird von GrhHeader (klassische Inline-Nav)
- * und GrhMegaMenu (Vollbild-Popup) gemeinsam benutzt.
+ * benutzt.
  * Struktur gespiegelt vom Original boernichen.de.
  */
 export const navigation: NavItem[] = [

@@ -4,14 +4,14 @@ import '@fontsource-variable/cabin';
 import '../styles/tokens.css';
 import '../styles/reset.css';
 import '../styles/typography.css';
-import '../styles/utilities.css';
-import '../styles/animations.css';
+import '@vv/design-system/utilities.css';
+import '@vv/design-system/animations.css';
 
 import GrhHeader from '../components/global/GrhHeader.astro';
 import GrhHeaderCompact from '../components/global/GrhHeaderCompact.astro';
 import GrhFooter from '../components/global/GrhFooter.astro';
-import GrhLightbox from '../components/global/GrhLightbox.astro';
-import GrhLinksExtern from '../components/global/GrhLinksExtern.astro';
+import GrhLightbox from '@vv/design-system/GrhLightbox.astro';
+import GrhLinksExtern from '@vv/design-system/GrhLinksExtern.astro';
 
 interface Props {
   title?: string;

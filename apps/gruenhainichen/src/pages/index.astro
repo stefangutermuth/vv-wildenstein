@@ -4,7 +4,7 @@ import { getEvents } from '../lib/cms';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
 import GrhHero from '../components/hero/GrhHero.astro';
-import GrhSection from '../components/sections/GrhSection.astro';
+import GrhSection from '@vv/design-system/GrhSection.astro';
 import GrhDualPortal from '../components/sections/GrhDualPortal.astro';
 import GrhTraditionShowcase from '../components/sections/GrhTraditionShowcase.astro';
 import GrhTourismGrid from '../components/sections/GrhTourismGrid.astro';
@@ -13,10 +13,10 @@ import GrhEventsList from '../components/sections/GrhEventsList.astro';
 
 import GrhNewsCard from '../components/cards/GrhNewsCard.astro';
 
-import GrhButton from '../components/primitives/GrhButton.astro';
+import GrhButton from '@vv/design-system/GrhButton.astro';
 import GrhIcon from '../components/primitives/GrhIcon.astro';
 
-import { getCurrentSeason } from '../lib/seasons';
+import { getCurrentSeason } from '@vv/design-system/seasons.ts';
 import { getNews } from '../lib/cms';
 import { kleineBilder } from '../lib/bild';
 import { findeHighlight, kurzTitel, zeitraum, vorschaubild } from '../lib/highlight';

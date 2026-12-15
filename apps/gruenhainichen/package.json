@@ -14,6 +14,7 @@
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.1.0",
     "@fontsource-variable/inter": "^5.1.0",
+    "@vv/design-system": "*",
     "astro": "^4.16.0",
     "leaflet": "^1.9.4",
     "maplibre-gl": "^4.7.1"
