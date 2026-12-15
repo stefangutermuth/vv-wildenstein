@@ -27,6 +27,12 @@ on:
     - cron: '0 4 * * *'
   workflow_dispatch:
 
+# Viele Auslöser kurz hintereinander (Freigaben im Melder) zu einem Lauf bündeln,
+# einen laufenden Upload aber nicht abbrechen.
+concurrency:
+  group: deploy-maengelmelder
+  cancel-in-progress: false
+
 jobs:
   deploy-maengelmelder:
     name: Mängelmelder → melder.vv-wildenstein.com
@@ -47,35 +53,17 @@ jobs:
       - name: Astro bauen (Live-Daten aus vv-wildenstein.com, Produktion = indexierbar)
         run: npm run build:maengelmelder
 
-      - name: SSH-Schlüssel laden
-        uses: webfactory/ssh-agent@v0.10.0
+      - name: Hochladen nach melder.vv-wildenstein.com/
+        uses: ./.github/actions/hochladen
         with:
-          ssh-private-key: ${{ secrets.ALLINKL_SSH_KEY }}
-
-      - name: Known-Hosts hinterlegen
-        env:
-          KNOWN_HOSTS: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
-        run: |
-          mkdir -p ~/.ssh
-          # Server-Schlüssel fest aus dem Secret schreiben — kein fehleranfälliger
-          # Netzwerk-Keyscan bei jedem Lauf mehr.
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-
-      - name: Per rsync zu melder.vv-wildenstein.com hochladen
-        run: |
-          # Bis zu 3 Versuche gegen vorübergehende Verbindungsprobleme
-          for i in 1 2 3; do
-            if rsync -avz --delete --human-readable \
-              --exclude='.well-known' \
-              -e "ssh -o ConnectTimeout=30" \
-              apps/maengelmelder/dist/ \
-              ${{ secrets.ALLINKL_SSH_USER }}@${{ secrets.ALLINKL_SSH_HOST }}:/www/htdocs/w01f6038/melder.vv-wildenstein.com/; then
-              echo "Upload erfolgreich (Versuch $i)"; exit 0
-            fi
-            echo "rsync Versuch $i fehlgeschlagen — neuer Versuch in 15s…"; sleep 15
-          done
-          echo "rsync nach 3 Versuchen fehlgeschlagen"; exit 1
+          quelle: apps/maengelmelder/dist/
+          ziel: melder.vv-wildenstein.com/
+          rsync-optionen: >-
+            --delete --exclude='.well-known'
+          ssh-key: ${{ secrets.ALLINKL_SSH_KEY }}
+          known-hosts: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
+          ssh-user: ${{ secrets.ALLINKL_SSH_USER }}
+          ssh-host: ${{ secrets.ALLINKL_SSH_HOST }}
 
       - name: Erfolg
         run: |

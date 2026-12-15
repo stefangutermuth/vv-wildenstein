@@ -32,33 +32,21 @@ jobs:
             php -l "$f" || exit 1
           done
 
-      - name: SSH-Schlüssel laden
-        uses: webfactory/ssh-agent@v0.9.0
-        with:
-          ssh-private-key: ${{ secrets.ALLINKL_SSH_KEY }}
-
-      - name: Known-Hosts hinterlegen
-        env:
-          KNOWN_HOSTS: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-
+      # Mit --delete: Eine umbenannte Datei bliebe sonst neben der neuen liegen, und
+      # zwei gleichnamige Funktionen legen WordPress lahm. Ausgenommen sind die
+      # Plugins, die nur auf dem Server liegen (Stand 15.12.2026, Kopien in
+      # docs/wordpress/). Kommt dort ein neues hinzu, hier eintragen.
       - name: Hochladen
-        run: |
-          # Bewusst OHNE --delete: auf dem Server liegen mu-Plugins, die (noch)
-          # nicht im Repo versioniert sind — die dürfen nicht verschwinden.
-          for i in 1 2 3; do
-            if rsync -avz --human-readable \
-              -e "ssh -o ConnectTimeout=30" \
-              wp-plugin/mu-plugins/ \
-              ${{ secrets.ALLINKL_SSH_USER }}@${{ secrets.ALLINKL_SSH_HOST }}:/www/htdocs/w01f6038/vv-wildenstein.com/wp-content/mu-plugins/; then
-              echo "Upload erfolgreich (Versuch $i)"; exit 0
-            fi
-            echo "Versuch $i fehlgeschlagen — neuer Versuch in 15s…"; sleep 15
-          done
-          echo "rsync nach 3 Versuchen fehlgeschlagen"; exit 1
+        uses: ./.github/actions/hochladen
+        with:
+          quelle: wp-plugin/mu-plugins/
+          ziel: vv-wildenstein.com/wp-content/mu-plugins/
+          rsync-optionen: >-
+            --delete --exclude='vv-rest-cors.php' --exclude='vv-rest-downloads.php' --exclude='vv-rest-freibad.php' --exclude='vv-rest-hinweise.php' --exclude='wuw-broadcast-tile-image.php' --exclude='wuw-events-menu-bubble.php' --exclude='wuw-events-taxonomies.php' --exclude='wuw-events-time-tabs.php' --exclude='wuw-freibad-oeffnung.php' --exclude='*.bak-*'
+          ssh-key: ${{ secrets.ALLINKL_SSH_KEY }}
+          known-hosts: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
+          ssh-user: ${{ secrets.ALLINKL_SSH_USER }}
+          ssh-host: ${{ secrets.ALLINKL_SSH_HOST }}
 
       - name: Erfolg
         run: echo "mu-Plugins aktualisiert auf vv-wildenstein.com"

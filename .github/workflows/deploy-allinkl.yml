@@ -125,35 +125,18 @@ jobs:
           # Zwischenspeicher, dort ändert sich an den Inhalten nichts.
           WP_CACHE: ${{ (github.event_name == 'repository_dispatch' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'fresh' || '' }}
 
-      - name: SSH-Schlüssel laden
-        uses: webfactory/ssh-agent@v0.9.0
+      - name: Hochladen nach gruenhainichen.com/
+        uses: ./.github/actions/hochladen
         with:
-          ssh-private-key: ${{ secrets.ALLINKL_SSH_KEY }}
-
-      - name: All-Inkl-Host bekannt machen
-        env:
-          KNOWN_HOSTS: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
-        run: |
-          mkdir -p ~/.ssh
-          # Server-Schlüssel fest aus dem Secret schreiben — kein fehleranfälliger
-          # Netzwerk-Keyscan bei jedem Lauf mehr.
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-
-      - name: Per rsync zu gruenhainichen.com hochladen (LIVE)
-        run: |
-          # Bis zu 3 Versuche gegen vorübergehende Verbindungsprobleme
-          for i in 1 2 3; do
-            if rsync -avz --delete --human-readable \
-              --exclude='.htaccess.local' \
-              -e "ssh -o ConnectTimeout=30" \
-              apps/gruenhainichen/dist/ \
-              ${{ secrets.ALLINKL_SSH_USER }}@${{ secrets.ALLINKL_SSH_HOST }}:/www/htdocs/w01f6038/gruenhainichen.com/; then
-              echo "Upload erfolgreich (Versuch $i)"; exit 0
-            fi
-            echo "rsync Versuch $i fehlgeschlagen — neuer Versuch in 15s…"; sleep 15
-          done
-          echo "rsync nach 3 Versuchen fehlgeschlagen"; exit 1
+          quelle: apps/gruenhainichen/dist/
+          ziel: gruenhainichen.com/
+          mindestseiten: '800'
+          rsync-optionen: >-
+            --delete --exclude='.htaccess.local'
+          ssh-key: ${{ secrets.ALLINKL_SSH_KEY }}
+          known-hosts: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
+          ssh-user: ${{ secrets.ALLINKL_SSH_USER }}
+          ssh-host: ${{ secrets.ALLINKL_SSH_HOST }}
 
       - name: Erfolg
         run: |
@@ -194,35 +177,18 @@ jobs:
           WP_AUTH_USER: ${{ secrets.WP_AUTH_USER }}
           WP_AUTH_PASS: ${{ secrets.WP_AUTH_PASS }}
 
-      - name: SSH-Schlüssel laden
-        uses: webfactory/ssh-agent@v0.9.0
+      - name: Hochladen nach boernichen.de/
+        uses: ./.github/actions/hochladen
         with:
-          ssh-private-key: ${{ secrets.ALLINKL_SSH_KEY }}
-
-      - name: All-Inkl-Host bekannt machen
-        env:
-          KNOWN_HOSTS: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
-        run: |
-          mkdir -p ~/.ssh
-          # Server-Schlüssel fest aus dem Secret schreiben — kein fehleranfälliger
-          # Netzwerk-Keyscan bei jedem Lauf mehr.
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-
-      - name: Per rsync zu boernichen.de hochladen
-        run: |
-          # Bis zu 3 Versuche gegen vorübergehende Verbindungsprobleme
-          for i in 1 2 3; do
-            if rsync -avz --delete --human-readable \
-              --exclude='.htaccess.local' \
-              -e "ssh -o ConnectTimeout=30" \
-              apps/boernichen/dist/ \
-              ${{ secrets.ALLINKL_SSH_USER }}@${{ secrets.ALLINKL_SSH_HOST }}:/www/htdocs/w01f6038/boernichen.de/; then
-              echo "Upload erfolgreich (Versuch $i)"; exit 0
-            fi
-            echo "rsync Versuch $i fehlgeschlagen — neuer Versuch in 15s…"; sleep 15
-          done
-          echo "rsync nach 3 Versuchen fehlgeschlagen"; exit 1
+          quelle: apps/boernichen/dist/
+          ziel: boernichen.de/
+          mindestseiten: '20'
+          rsync-optionen: >-
+            --delete --exclude='.htaccess.local'
+          ssh-key: ${{ secrets.ALLINKL_SSH_KEY }}
+          known-hosts: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
+          ssh-user: ${{ secrets.ALLINKL_SSH_USER }}
+          ssh-host: ${{ secrets.ALLINKL_SSH_HOST }}
 
       - name: Erfolg
         run: |

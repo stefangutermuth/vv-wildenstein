@@ -1,0 +1,70 @@
+name: Hochladen zu All-Inkl
+description: >
+  Gemeinsamer Upload aller Deploy-Workflows: Seitenzahl prüfen, SSH einrichten,
+  per rsync hochladen (bis zu 3 Versuche gegen kurze Verbindungsprobleme).
+
+inputs:
+  quelle:
+    description: Lokaler Ordner mit abschließendem Schrägstrich, z. B. apps/gruenhainichen/dist/
+    required: true
+  ziel:
+    description: Ordner unter /www/htdocs/w01f6038/ mit abschließendem Schrägstrich
+    required: true
+  mindestseiten:
+    description: >
+      Bricht ab, wenn weniger HTML-Seiten gebaut wurden. Zweites Netz neben dem
+      Abbruch beim Bau: rsync --delete löschte sonst alles Fehlende vom Server
+      (19.11.2026: 56 statt 945 Seiten). 0 = keine Prüfung.
+    default: '0'
+  rsync-optionen:
+    description: Zusätzliche rsync-Optionen, z. B. --delete und --exclude=…
+    default: ''
+  ssh-key:
+    required: true
+  known-hosts:
+    required: true
+  ssh-user:
+    required: true
+  ssh-host:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Seitenzahl prüfen
+      if: inputs.mindestseiten != '0'
+      shell: bash
+      run: |
+        n=$(find "${{ inputs.quelle }}" -name '*.html' | wc -l)
+        echo "Gebaute Seiten: $n (mindestens ${{ inputs.mindestseiten }})"
+        if [ "$n" -lt "${{ inputs.mindestseiten }}" ]; then
+          echo "::error::Nur $n Seiten gebaut, erwartet mindestens ${{ inputs.mindestseiten }}. Nichts hochgeladen, die alte Seite bleibt online."
+          exit 1
+        fi
+
+    - uses: webfactory/ssh-agent@v0.9.0
+      with:
+        ssh-private-key: ${{ inputs.ssh-key }}
+
+    - name: Server-Schlüssel hinterlegen
+      shell: bash
+      env:
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        mkdir -p ~/.ssh
+        printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+        chmod 600 ~/.ssh/known_hosts
+
+    - name: Per rsync hochladen
+      shell: bash
+      run: |
+        for i in 1 2 3; do
+          if rsync -avz --human-readable ${{ inputs.rsync-optionen }} \
+            -e "ssh -o ConnectTimeout=30" \
+            "${{ inputs.quelle }}" \
+            "${{ inputs.ssh-user }}@${{ inputs.ssh-host }}:/www/htdocs/w01f6038/${{ inputs.ziel }}"; then
+            echo "Upload erfolgreich (Versuch $i)"; exit 0
+          fi
+          echo "rsync Versuch $i fehlgeschlagen, neuer Versuch in 15 s"; sleep 15
+        done
+        echo "rsync nach 3 Versuchen fehlgeschlagen"; exit 1
