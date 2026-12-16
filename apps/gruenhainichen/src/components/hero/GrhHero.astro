@@ -39,6 +39,8 @@ interface Props {
   subline?: string;
   featured?: Featured;
   slides?: Slide[];
+  /** Leiser Schneefall über dem Helden (Winterzeit). */
+  schnee?: boolean;
 }
 const {
   preTitle = 'Erzgebirge',
@@ -47,6 +49,7 @@ const {
   subline = 'Zwischen Zschopau und Flöha, wo Holz noch riecht, der Schach­wanderweg ruft und im Advent jedes Fenster leuchtet.',
   featured,
   slides = [],
+  schnee = false,
 } = Astro.props;
 /* Bilder der Leiste verkleinert (lib/bild.ts). Nur das erste lädt sofort. Die
    übrigen liegen übereinander im sichtbaren Bereich, `loading="lazy"` hielte
@@ -62,6 +65,7 @@ const FOLIEN_SIZES = '(min-width: 980px) 60vw, 100vw';
 const istAdvent = featured?.variante === 'advent';
 ---
 <section class="grh-hero" data-grh-hero>
+  {schnee && <canvas class="grh-hero__schnee" data-grh-schnee aria-hidden="true"></canvas>}
 
   {topHinweis && (
     <a
@@ -765,6 +769,16 @@ const istAdvent = featured?.variante === 'advent';
   @media (min-width: 980px) {
     .grh-hero__copy--mitkarte { padding-bottom: calc(var(--grh-space-7) + 72px); }
   }
+
+  /* Über allem, aber nicht klickbar: wenige kleine, halbtransparente Flocken. */
+  .grh-hero__schnee {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 6;
+    pointer-events: none;
+  }
 </style>
 
 <script>
@@ -907,5 +921,45 @@ const istAdvent = featured?.variante === 'advent';
       const targetY = next.getBoundingClientRect().top + window.scrollY - headerOffset;
       window.scrollTo({ top: targetY, behavior: 'smooth' });
     });
+  }
+</script>
+
+<script>
+  // Leiser Schneefall: wenige Flocken, ruht außerhalb des Bildschirms und bei „Bewegung reduzieren“.
+  const leinwand = document.querySelector<HTMLCanvasElement>('[data-grh-schnee]');
+  if (leinwand && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const ctx = leinwand.getContext('2d')!;
+    let b = 0, h = 0, sichtbar = true, laeuft = false, zuletzt = 0;
+    const flocken: { x: number; y: number; r: number; v: number; a: number; p: number }[] = [];
+    const neu = (y?: number) => ({
+      x: Math.random() * b, y: y ?? -5, r: 1 + Math.random() * 2,
+      v: 12 + Math.random() * 22, a: 0.35 + Math.random() * 0.45, p: Math.random() * 6.28,
+    });
+    const groesse = () => {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      b = leinwand.clientWidth; h = leinwand.clientHeight;
+      leinwand.width = b * dpr; leinwand.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const ziel = Math.round(Math.min(60, b / 25));
+      while (flocken.length < ziel) flocken.push(neu(Math.random() * h));
+      flocken.length = ziel;
+    };
+    const bild = (t: number) => {
+      const dt = Math.min(0.05, (t - zuletzt) / 1000 || 0); zuletzt = t;
+      ctx.clearRect(0, 0, b, h);
+      for (const f of flocken) {
+        f.y += f.v * dt; f.p += dt * 0.8;
+        const x = f.x + Math.sin(f.p) * 8;
+        if (f.y > h + 5) Object.assign(f, neu());
+        ctx.globalAlpha = f.a;
+        ctx.beginPath(); ctx.arc(x, f.y, f.r, 0, 6.2832); ctx.fillStyle = '#fff'; ctx.fill();
+      }
+      if (sichtbar && !document.hidden) requestAnimationFrame(bild); else laeuft = false;
+    };
+    const start = () => { if (!laeuft && sichtbar && !document.hidden) { laeuft = true; zuletzt = performance.now(); requestAnimationFrame(bild); } };
+    groesse();
+    new ResizeObserver(groesse).observe(leinwand);
+    new IntersectionObserver(([e]) => { sichtbar = e.isIntersecting; start(); }).observe(leinwand);
+    document.addEventListener('visibilitychange', start);
   }
 </script>

@@ -88,6 +88,8 @@ const imFenster = (vonMonat: number, vonTag: number, bisMonat: number, bisTag: n
 const showAdventSection = imFenster(11, 20, 12, 24);
 /** 20. November bis Ende Februar */
 const zeigeWinterbilder = imFenster(11, 20, 2, 29);
+/** Schneefall im Helden: 20. November bis Ende Januar */
+const zeigeSchnee = imFenster(11, 20, 1, 31);
 
 // Blickfang: der nächste Termin mit der WordPress-Kategorie „Highlight“ (führt auf
 // seine eigene Seite mit Programm und Karte), sonst im Advent der Adventskalender.
@@ -173,6 +175,7 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
     season={season}
     featured={featured}
     slides={zeigeWinterbilder ? winterSlides : sommerSlides}
+    schnee={zeigeSchnee}
   />
 
   {/* === Schnelleinstieg: zwei Karten direkt unter dem Hero =============== */}
