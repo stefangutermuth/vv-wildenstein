@@ -187,7 +187,6 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
   <GrhSection tone="cream" padding="lg" pattern="topo" align="left">
     <div class="grh-manifest">
       <div class="grh-manifest__lead">
-        <span class="grh-eyebrow">Willkommen</span>
         <h2 class="grh-manifest__head grh-text-reveal">
           Eine Gemeinde aus drei Charakteren.
           <em>Holzkunst, Schachfiguren und ein Wald,
@@ -211,7 +210,7 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
   {/* === Stacking Cards: Sektionen 2, 3, 4 stapeln sich beim Scrollen ===== */}
   <div class="grh-cardstack">
     <div class="grh-cardstack__card grh-cardstack__card--1">
-      <GrhSection tone="cream" padding="lg" eyebrow="Drei Ortsteile" title="Eine Heimat, drei Charaktere." align="left">
+      <GrhSection tone="cream" padding="lg" title="Die drei Ortsteile." align="left">
         <GrhOrtsteilSpread items={ortsteilSpread} />
       </GrhSection>
     </div>
@@ -220,19 +219,13 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
       <GrhSection tone="paper" padding="lg" pattern="topo">
         <GrhTraditionShowcase
           topic="wendt-kuehn"
+          aufbau="links"
           numeral="11"
-          numeralLabel="Punkte auf jedem Engelflügel"
-          eyebrow="Holzkunst seit 1915"
           title="Die Engel mit den elf Punkten."
           body="In der Wendt & Kühn KG entstehen seit 1915 die berühmten Grünhainichener Engel®: kugelrunder Kopf, weißes Hemd mit hellblauen Akzenten, grüne Flügel mit genau elf weißen Punkten. Die Wendt-&-Kühn-Welt zeigt Schauwerkstatt, Manufakturgarten und einen historischen Musterschrank mit über 600 Figuren. Eintritt frei."
-          pullQuote="Aus Lindenholz werden Geschichten."
+          leitsatz="Aus Lindenholz werden Geschichten."
           image="/images/tradition/wendt-kuehn-freilandspieldose.jpg"
           imageAlt="Die Freilandspieldose von Wendt & Kühn im Frühling"
-          facts={[
-            { value: '1915',  label: 'gegründet' },
-            { value: '11',    label: 'weiße Punkte' },
-            { value: '> 600', label: 'Figuren im Musterschrank' },
-          ]}
           ctas={[
             { label: 'Wendt-&-Kühn-Welt besuchen', href: '/tourismus/sehenswuerdigkeiten' },
             { label: 'Werkstatt entdecken',         href: '/tourismus/sehenswuerdigkeiten#werkstatt', variant: 'ghost' },
@@ -245,20 +238,11 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
       <GrhSection tone="cream" padding="lg">
         <GrhTraditionShowcase
           topic="schachdorf"
-          numeral="1871"
-          numeralLabel="Erste Schachbrettfabrik"
-          eyebrow="Schachdorf seit 1871"
+          aufbau="breit"
           title="Das Dorf, in dem Schach Pflichtfach war."
           body="1871 entstand in Borstendorf nach einem Großauftrag der Leipziger Messe die erste Schachbrettfabrik. In Hochzeiten produzierte K.P. Uhlig 7.000 Schachsätze pro Monat, und bis zum DDR-Ende war Borstendorf alleiniger DDR-Schachhersteller. 1937 stand Schach hier sogar als Pflichtfach im Stundenplan. Heute trägt der Schachwanderweg dieses Erbe weiter: 14 km, 16 überlebensgroße Figuren."
-          pullQuote="Vom Springer bis zur Dame: ein Wanderweg, der Schach spielt."
           image="/images/ortsteile/borstendorf-schachwanderweg.jpg"
           imageAlt="Schachfiguren am Borstendorfer Schachwanderweg mit Blick auf den Ortsteil"
-          facts={[
-            { value: '1871',   label: 'erste Schachbrettfabrik' },
-            { value: '7.000',  label: 'Schachsätze pro Monat (Uhlig)' },
-            { value: '14 km',  label: 'Schachwanderweg' },
-          ]}
-          reverse={true}
           ctas={[
             { label: 'Schachwanderweg entdecken', href: '/tourismus/wandern' },
             { label: 'Schachtraditionszimmer',    href: '/tourismus/sehenswuerdigkeiten#schachzimmer', variant: 'ghost' },
@@ -271,19 +255,12 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
       <GrhSection tone="paper" padding="lg" pattern="topo">
         <GrhTraditionShowcase
           topic="blaufarbenwerk"
-          numeral="1687"
-          numeralLabel="Gründung Blaufarbenwerk Zschopenthal"
-          eyebrow="Waldkirchen / Erzgeb. seit 1687"
+          aufbau="rechts"
           title="Das Blau, das die Welt malte."
           body="Im Ortsteil Zschopenthal entstand 1687 das Blaufarbenwerk, eine der ältesten Manufakturen für Kobaltblau in Europa. Über 160 Jahre lang lieferte sie das satte Blau, mit dem in Meißen, Delft und China Porzellan gemalt wurde. Heute zeugen das Ensemble alter Werksgebäude, die Neurenaissance-Kirche von 1900/01 und der Bahnhof an der Zschopautalbahn von dieser Zeit."
-          pullQuote="Aus Erzgebirgsstein wurde das Blau für Europas Porzellan."
+          leitsatz="Aus Erzgebirgsstein wurde das Blau für Europas Porzellan."
           image="/images/ortsteile/waldkirchen-blaufarbenwerk.jpg"
           imageAlt="Historischer Platz im Blaufarbenwerk Zschopenthal mit Fachwerkhäusern und Kirchturm"
-          facts={[
-            { value: '1687',   label: 'Gründung der Manufaktur' },
-            { value: '162',    label: 'Jahre Kobaltblau-Tradition' },
-            { value: '1900',   label: 'Neurenaissance-Kirche errichtet' },
-          ]}
           ctas={[
             { label: 'Blaufarbenwerk entdecken', href: '/gemeinde/ortsteile/waldkirchen' },
             { label: 'Zschopautalbahn',          href: '/tourismus/wandern', variant: 'ghost' },
@@ -294,17 +271,17 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
   </div>
 
   {/* === 5) Tourismus als horizontaler Streifen ========================== */}
-  <GrhSection tone="forest-deep" padding="lg" pattern="topo" eyebrow="Erleben & Entdecken" title="Sechs Wege, die Gemeinde zu entdecken." align="left">
+  <GrhSection tone="forest-deep" padding="lg" pattern="topo" title="Sechs Wege, die Gemeinde zu entdecken." align="left">
     <GrhTourismGrid />
   </GrhSection>
 
   {/* === 6) Veranstaltungen als Editorial-Liste ========================== */}
-  <GrhSection tone="cream" padding="lg" eyebrow="Kalender" title="Demnächst in der Gemeinde." align="left">
+  <GrhSection tone="cream" padding="lg" title="Demnächst in der Gemeinde." align="left">
     <GrhEventsList events={events} />
   </GrhSection>
 
   {/* === 7) News + Sperrungen ============================================ */}
-  <GrhSection tone="paper" padding="lg" eyebrow="Aktuelles" title="Was uns gerade bewegt." align="left">
+  <GrhSection tone="paper" padding="lg" title="Was uns gerade bewegt." align="left">
     <div class="grh-news2">
       {/* === Linke Hälfte: Editorial-Liste ========================= */}
       <div class="grh-news2__main">
@@ -429,7 +406,6 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
   {/* === Wirtschaftsstandort ============================================= */}
   <GrhSection tone="forest" padding="lg" align="center" pattern="topo">
     <div class="grh-gewerbe">
-      <span class="grh-eyebrow">Wirtschaftsstandort</span>
       <p class="grh-gewerbe__claim">
         <em>Eine prosperierende, breit aufgestellte Wirtschaft</em>
         mit der erzgebirgischen Holzkunst als Wahrzeichen,
@@ -444,7 +420,7 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
 
   {/* === Saisonal: Advent ================================================ */}
   {showAdventSection && (
-    <GrhSection tone="forest-deep" padding="lg" eyebrow="Saisonal · Advent" title="Wenn die Fenster leuchten." align="left">
+    <GrhSection tone="forest-deep" padding="lg" title="Wenn die Fenster leuchten." align="left">
       <p class="grh-advent">
         Schwibbögen, Engel und Bergmann verwandeln Borstendorf, Grünhainichen und Waldkirchen
         in ein Lichtermeer. Erleben Sie unseren Lebendigen Adventskalender: Jeden Abend öffnet
@@ -457,16 +433,8 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
   )}
 
   {/* === Vereinsleben + Alltag (heller Trenner zum Footer) =============== */}
-  <GrhSection tone="paper" padding="lg" eyebrow="Mittendrin" title="Vereinsleben und Alltag." subtitle="Was diese Gemeinde am Laufen hält, von der Feuerwehr bis zur Bücherei." align="left">
+  <GrhSection tone="paper" padding="lg" title="Vereinsleben und Alltag." subtitle="Was diese Gemeinde am Laufen hält, von der Feuerwehr bis zur Bücherei." align="left">
     <div class="grh-leben">
-      {/* Stats-Reihe */}
-      <ul class="grh-leben__stats">
-        <li><strong>30+</strong><span>Vereine in allen drei Ortsteilen</span></li>
-        <li><strong>3</strong><span>Kitas &amp; Hort-Einrichtungen</span></li>
-        <li><strong>2</strong><span>Grundschulen vor Ort</span></li>
-        <li><strong>4</strong><span>Freiwillige Feuerwehren</span></li>
-      </ul>
-
       {/* Service-Grid */}
       <div class="grh-leben__grid">
         <a href="/leben/kita" class="grh-leben__tile">
@@ -975,46 +943,6 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
   }
 
   /* Stats-Reihe oben */
-  .grh-leben__stats {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border-top: 1px solid var(--grh-line);
-    border-bottom: 1px solid var(--grh-line);
-  }
-  @media (min-width: 720px) { .grh-leben__stats { grid-template-columns: repeat(4, 1fr); } }
-  .grh-leben__stats li {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: var(--grh-space-5) var(--grh-space-4);
-    border-right: 1px solid var(--grh-line);
-  }
-  .grh-leben__stats li:nth-child(2n) { border-right: none; }
-  @media (min-width: 720px) {
-    .grh-leben__stats li { border-right: 1px solid var(--grh-line); }
-    .grh-leben__stats li:nth-child(2n) { border-right: 1px solid var(--grh-line); }
-    .grh-leben__stats li:last-child { border-right: none; }
-  }
-  .grh-leben__stats strong {
-    font-family: var(--grh-font-display);
-    font-style: normal;
-    font-weight: 400;
-    font-size: clamp(2.4rem, 5vw, 3.4rem);
-    line-height: 0.9;
-    color: var(--grh-forest-800);
-    letter-spacing: -0.02em;
-  }
-  .grh-leben__stats span {
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.16em;
-    color: var(--grh-stone-400);
-    line-height: 1.4;
-  }
 
   /* Service-Grid */
   .grh-leben__grid {
@@ -1286,3 +1214,20 @@ const fmtDate = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-dig
   .grh-newslist__item:hover .grh-newslist__arrow { color: var(--grh-candle-500); transform: translateX(4px); }
 
 </style>
+
+<script>
+  // Stapelkarten: Ist eine Karte höher als der Bildschirm, rutscht sie so weit
+  // nach oben, dass ihr unterer Rand (mit den Buttons) sichtbar bleibt.
+  const karten = [...document.querySelectorAll<HTMLElement>('.grh-cardstack__card')];
+  const richten = () => karten.forEach((k) => {
+    k.style.top = '';
+    const stil = getComputedStyle(k);
+    const soll = parseFloat(stil.top);
+    if (stil.position === 'sticky' && Number.isFinite(soll)) k.style.top = `${Math.min(soll, innerHeight - k.offsetHeight - 24)}px`;
+  });
+  if (karten.length) {
+    richten();
+    addEventListener('resize', richten);
+    addEventListener('load', richten);
+  }
+</script>

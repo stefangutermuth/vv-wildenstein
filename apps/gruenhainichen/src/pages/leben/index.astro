@@ -81,7 +81,7 @@ const kurzeWege: Bereich[] = [
     lead="Was den Alltag hier ausmacht: von der Kita über die Bücherei bis zum Vereinsabend. Hier finden Sie alle Lebensbereiche auf einen Blick, dazu die nächsten Termine und Neuigkeiten."
   />
 
-  <GrhSection tone="cream" padding="lg" eyebrow="Lebensbereiche" title="Alles für den Alltag." align="left">
+  <GrhSection tone="cream" padding="lg" title="Alles für den Alltag." align="left">
     <div class="grh-lb__grid">
       {bereiche.map((b) => (
         <a href={b.href} class="grh-lb__tile">
@@ -102,7 +102,7 @@ const kurzeWege: Bereich[] = [
     )}
   </GrhSection>
 
-  <GrhSection tone="cream" padding="lg" eyebrow="Aktuelles" title="Neues aus Verwaltung und Gemeinde." align="left">
+  <GrhSection tone="cream" padding="lg" title="Neues aus Verwaltung und Gemeinde." align="left">
     {news.length > 0 ? (
       <div class="grh-lb__news">
         {news.map((n) => (
@@ -124,7 +124,7 @@ const kurzeWege: Bereich[] = [
     </div>
   </GrhSection>
 
-  <GrhSection tone="sage" padding="lg" eyebrow="Kurze Wege" title="Schnell erledigt." align="left">
+  <GrhSection tone="sage" padding="lg" title="Schnell erledigt." align="left">
     <div class="grh-lb__grid grh-lb__grid--vier">
       {kurzeWege.map((b) => (
         <a

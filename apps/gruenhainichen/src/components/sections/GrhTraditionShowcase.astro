@@ -6,36 +6,32 @@ type Topic = 'wendt-kuehn' | 'schachdorf' | 'blaufarbenwerk';
 interface CTA { label: string; href: string; variant?: 'primary' | 'secondary' | 'ghost' }
 interface Props {
   topic: Topic;
-  numeral: string;
-  numeralLabel?: string;
-  eyebrow: string;
+  /** Jeder Abschnitt ist anders gebaut: Bild links, Bild breit oben, Bild rechts im Querformat. */
+  aufbau?: 'links' | 'breit' | 'rechts';
+  /** Große blasse Zahl im Hintergrund, nur wo sie etwas erzählt. */
+  numeral?: string;
   title: string;
+  /** Ein Satz unter der Überschrift, ohne Anführungszeichen. */
+  leitsatz?: string;
   body: string;
-  pullQuote?: string;
-  facts?: { label: string; value: string }[];
   ctas?: CTA[];
-  reverse?: boolean;
   image?: string;
   imageAlt?: string;
 }
 const {
-  topic, numeral, numeralLabel, eyebrow, title, body, pullQuote,
-  facts = [], ctas = [], reverse = false, image, imageAlt = '',
+  topic, aufbau = 'links', numeral, title, leitsatz, body,
+  ctas = [], image, imageAlt = '',
 } = Astro.props;
 
 /* Foto verkleinert (lib/bild.ts), dargestellt bis 630 px breit. */
 const foto = await kleinesBild(image, { max: 1600 });
 ---
-<article class={`grh-spread2 grh-spread2--${topic} ${reverse ? 'is-reverse' : ''}`}>
-  {/* Riesige Hintergrund-Numeral. Die frühere Beschriftung darunter
-      („Punkte auf jedem Engelflügel") wird bewusst nicht mehr gezeigt: Sie
-      hing frei oben rechts und lief je nach Textlänge in die Eyebrow oder
-      die Überschrift hinein. Die Zahl wird ohnehin in der Faktenzeile
-      erklärt; numeralLabel bleibt als Prop erhalten, damit die Aufrufe in
-      index.astro nicht angefasst werden müssen. */}
-  <span class="grh-spread2__numeral-wrap" aria-hidden="true">
-    <span class="grh-spread2__numeral grh-numeral">{numeral}</span>
-  </span>
+<article class={`grh-spread2 grh-spread2--${topic} grh-spread2--${aufbau}`}>
+  {numeral && (
+    <span class="grh-spread2__numeral-wrap" aria-hidden="true">
+      <span class="grh-spread2__numeral grh-numeral">{numeral}</span>
+    </span>
+  )}
 
   <div class="grh-spread2__media">
     {image ? (
@@ -46,27 +42,10 @@ const foto = await kleinesBild(image, { max: 1600 });
   </div>
 
   <div class="grh-spread2__copy">
-    <span class="grh-eyebrow">{eyebrow}</span>
     <h2 class="grh-spread2__title grh-text-reveal">{title}</h2>
-    <p class="grh-spread2__body">{body}</p>
-
-    {pullQuote && (
-      <blockquote class="grh-spread2__quote">
-        <span aria-hidden="true">„</span>{pullQuote}<span aria-hidden="true">"</span>
-      </blockquote>
-    )}
-
-    {facts.length > 0 && (
-      <ul class="grh-spread2__facts">
-        {facts.map((f) => (
-          <li>
-            <strong>{f.value}</strong>
-            <span>{f.label}</span>
-          </li>
-        ))}
-      </ul>
-    )}
-
+    <div class="grh-spread2__text">
+      {leitsatz && <p class="grh-spread2__leitsatz">{leitsatz}</p>}
+      <p class="grh-spread2__body">{body}</p>
     {ctas.length > 0 && (
       <div class="grh-spread2__ctas">
         {ctas.map((c, i) => (
@@ -76,6 +55,7 @@ const foto = await kleinesBild(image, { max: 1600 });
         ))}
       </div>
     )}
+    </div>
   </div>
 </article>
 
@@ -90,8 +70,19 @@ const foto = await kleinesBild(image, { max: 1600 });
     isolation: isolate;
   }
   @media (min-width: 980px) {
-    .grh-spread2 { grid-template-columns: 7fr 5fr; gap: var(--grh-space-9); }
-    .grh-spread2.is-reverse .grh-spread2__media { order: 2; }
+    .grh-spread2--links  { grid-template-columns: 7fr 5fr; gap: var(--grh-space-9); }
+    .grh-spread2--rechts { grid-template-columns: 5fr 6fr; gap: var(--grh-space-9); }
+    .grh-spread2--rechts .grh-spread2__media { order: 2; aspect-ratio: 4 / 3; }
+    /* Breit: Bild über die volle Breite, darunter Überschrift links und Text rechts */
+    .grh-spread2--breit { gap: var(--grh-space-7); }
+    .grh-spread2--breit .grh-spread2__media { aspect-ratio: 21 / 9; }
+    .grh-spread2--breit .grh-spread2__copy {
+      max-width: none;
+      display: grid;
+      grid-template-columns: 5fr 6fr;
+      gap: var(--grh-space-9);
+      align-items: start;
+    }
   }
 
   .grh-spread2__numeral-wrap {
@@ -108,8 +99,7 @@ const foto = await kleinesBild(image, { max: 1600 });
     pointer-events: none;
     user-select: none;
   }
-  .grh-spread2:not(.is-reverse) .grh-spread2__numeral-wrap { right: 0.12em; }
-  .grh-spread2.is-reverse .grh-spread2__numeral-wrap       { left: 0.12em; align-items: flex-start; }
+  .grh-spread2__numeral-wrap { right: 0.12em; }
 
   .grh-spread2__numeral {
     font-family: var(--grh-font-display);
@@ -163,44 +153,16 @@ const foto = await kleinesBild(image, { max: 1600 });
     line-height: 1.7;
     color: var(--grh-stone-700);
   }
-  .grh-spread2__quote {
+  .grh-spread2__text {
+    display: flex;
+    flex-direction: column;
+    gap: var(--grh-space-4);
+  }
+  .grh-spread2__leitsatz {
     font-family: var(--grh-font-display);
-    font-style: normal;
-    font-weight: 400;
     font-size: var(--grh-fs-xl);
     line-height: 1.4;
     color: var(--grh-forest-800);
-    border-left: 2px solid var(--grh-candle-500);
-    padding: var(--grh-space-2) 0 var(--grh-space-2) var(--grh-space-5);
-    margin-top: var(--grh-space-2);
-  }
-
-  .grh-spread2__facts {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: var(--grh-space-4);
-    border-top: 1px solid var(--grh-line);
-    padding-top: var(--grh-space-5);
-    margin-top: var(--grh-space-4);
-  }
-  .grh-spread2__facts li {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .grh-spread2__facts strong {
-    font-family: var(--grh-font-display);
-    font-style: normal;
-    font-weight: 400;
-    font-size: var(--grh-fs-2xl);
-    color: var(--grh-forest-800);
-    line-height: 1;
-  }
-  .grh-spread2__facts span {
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.18em;
-    color: var(--grh-stone-400);
   }
 
   .grh-spread2__ctas {

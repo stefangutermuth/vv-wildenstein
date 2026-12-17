@@ -78,11 +78,11 @@ const chronik = [
     countLabel="Ortsteile"
   />
 
-  <GrhSection tone="cream" padding="lg" eyebrow="Eine Heimat, drei Charaktere" title="Unsere Ortsteile" align="left">
+  <GrhSection tone="cream" padding="lg" title="Unsere Ortsteile" align="left">
     <GrhOrtsteilSpread items={spread} />
   </GrhSection>
 
-  <GrhSection tone="paper" padding="lg" eyebrow="Auf einen Blick" title="Die Ortsteile im Vergleich" align="left">
+  <GrhSection tone="paper" padding="lg" title="Die Ortsteile im Vergleich" align="left">
     <div class="grh-otx-steck">
       {steckbrief.map((o) => (
         <a class="grh-otx-steck__karte" href={`/gemeinde/ortsteile/${o.key}`}>
@@ -108,7 +108,7 @@ const chronik = [
     </div>
   </GrhSection>
 
-  <GrhSection tone="cream" padding="lg" eyebrow="Zusammengewachsen" title="Wie aus drei Orten eine Gemeinde wurde" align="left">
+  <GrhSection tone="cream" padding="lg" title="Wie aus drei Orten eine Gemeinde wurde" align="left">
     <div class="grh-otx-chronik-wrap">
       <ol class="grh-otx-chronik">
         {chronik.map((c) => (

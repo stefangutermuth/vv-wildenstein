@@ -88,7 +88,7 @@ const bereiche: Bereich[] = [
     lead="Drei Ortsteile, ein Gemeinderat, eine gemeinsame Verwaltung im Verwaltungsverband Wildenstein. Hier finden Sie die Ansprechpartner, Ämter und Unterlagen der Gemeinde."
   />
 
-  <GrhSection tone="cream" padding="lg" eyebrow="Überblick" title="Politik und Verwaltung." align="left">
+  <GrhSection tone="cream" padding="lg" title="Politik und Verwaltung." align="left">
     <div class="grh-gm__grid">
       {bereiche.map((b) => (
         <a href={b.href} class="grh-gm__tile">
@@ -100,7 +100,7 @@ const bereiche: Bereich[] = [
     </div>
   </GrhSection>
 
-  <GrhSection tone="paper" padding="lg" eyebrow="Ämter" title="Wer ist wofür zuständig?" subtitle="Die Verwaltung der Gemeinde übernimmt der Verwaltungsverband Wildenstein in Grünhainichen. Jedes Amt hat dort eine eigene Seite mit Ansprechpartnern, Sprechzeiten und Formularen." align="left">
+  <GrhSection tone="paper" padding="lg" title="Wer ist wofür zuständig?" subtitle="Die Verwaltung der Gemeinde übernimmt der Verwaltungsverband Wildenstein in Grünhainichen. Jedes Amt hat dort eine eigene Seite mit Ansprechpartnern, Sprechzeiten und Formularen." align="left">
     {aemter.length > 0 ? (
       <ul class="grh-gm__aemter">
         {aemter.map((a) => (
@@ -135,7 +135,7 @@ const bereiche: Bereich[] = [
     </div>
   </GrhSection>
 
-  <GrhSection tone="cream" padding="lg" eyebrow="Aktuell" title="Aus Rat und Amt." align="left">
+  <GrhSection tone="cream" padding="lg" title="Aus Rat und Amt." align="left">
     <div class="grh-gm__aktuell">
       <a class="grh-gm__karte" href={sitzung ? `/neuigkeiten/${sitzung.slug}/` : '/gemeinde/gemeinderat'}>
         <span class="grh-gm__karte-eyebrow">Gemeinderat</span>
@@ -162,7 +162,7 @@ const bereiche: Bereich[] = [
     </div>
   </GrhSection>
 
-  <GrhSection tone="sage" padding="lg" eyebrow="Ortsteile" title="Drei Orte, eine Gemeinde." align="left">
+  <GrhSection tone="sage" padding="lg" title="Drei Orte, eine Gemeinde." align="left">
     <div class="grh-gm__orte">
       {ortsteile.map((o) => (
         <a href={`/gemeinde/ortsteile/${o.data.key}`} class="grh-gm__ort">

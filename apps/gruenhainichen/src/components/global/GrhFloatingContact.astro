@@ -243,8 +243,7 @@
     transform: rotate(90deg);
   }
   @keyframes grh-fab-breathe {
-    0%, 100% { box-shadow: 0 12px 30px -8px rgba(26, 61, 39, 0.5), 0 0 0 0 rgba(232, 182, 88, 0.0); }
-    50%      { box-shadow: 0 12px 30px -8px rgba(26, 61, 39, 0.5), 0 0 0 12px rgba(232, 182, 88, 0.0); transform: scale(1.02); }
+    50% { transform: scale(1.02); }
   }
   @media (prefers-reduced-motion: reduce) {
     .grh-fab__trigger { animation: none; }
