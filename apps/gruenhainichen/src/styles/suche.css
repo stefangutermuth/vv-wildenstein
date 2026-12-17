@@ -30,9 +30,9 @@
 .grh-suche__kind {
   display: inline-block;
   margin-bottom: 2px;
-  font-size: 10px;
+  font-size: 12px;
   text-transform: uppercase;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.135em;
   font-weight: 700;
   color: var(--grh-moss-600);
 }
