@@ -47,7 +47,8 @@ final class VW_Melder_Deploy_Hook {
 
     public static function enabled(): bool {
         $s = VW_Melder_Settings::get();
-        return ! empty( $s['deploy_enabled'] ) && self::token() !== '';
+        return ! empty( $s['deploy_enabled'] )
+            && ( self::token() !== '' || ( function_exists( 'vv_deploy_actions_token_da' ) && vv_deploy_actions_token_da() ) );
     }
 
     public static function token(): string {
@@ -135,6 +136,14 @@ final class VW_Melder_Deploy_Hook {
      * @return array{ok:bool,code:int,message:string}
      */
     public static function send( bool $blocking ): array {
+        // Bevorzugt der Actions-Token aus wp-config (vv-deploy-webhook 1.3.0): darf nur Workflows starten.
+        if ( function_exists( 'vv_deploy_actions_token_da' ) && vv_deploy_actions_token_da() ) {
+            $code = vv_deploy_actions_dispatch( [ 'deploy-maengelmelder.yml' ], $blocking );
+            if ( ! $blocking || $code === 204 ) {
+                return [ 'ok' => true, 'code' => $blocking ? 204 : 0, 'message' => __( 'OK', 'vw-melder' ) ];
+            }
+            return [ 'ok' => false, 'code' => $code, 'message' => 'GitHub-Antwort ' . $code . ' (Actions-Token)' ];
+        }
         $token = self::token();
         if ( $token === '' ) {
             return [ 'ok' => false, 'code' => 0, 'message' => __( 'Kein Token hinterlegt.', 'vw-melder' ) ];

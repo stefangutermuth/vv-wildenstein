@@ -127,6 +127,8 @@ final class WuW_Freibad_Oeffnung {
 		if ( ! $id || ! isset( $sts[ $status ] ) ) wp_send_json_error();
 		if ( get_post_type( $id ) !== self::CPT || ! current_user_can( 'edit_post', $id ) ) wp_send_json_error();
 		update_post_meta( $id, '_fb_status', $status );
+		// Reine Meta-Änderung löst den Webhook nicht aus, die Seiten zeigten den alten Stand.
+		if ( function_exists( 'vv_deploy_trigger' ) ) vv_deploy_trigger( "freibad:status#{$id}" );
 		$s = $sts[ $status ];
 		wp_send_json_success( [
 			'label'  => $s['label'],

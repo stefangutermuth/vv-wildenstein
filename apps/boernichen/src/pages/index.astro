@@ -7,7 +7,6 @@ import GrhHero from '../components/hero/GrhHero.astro';
 import GrhSection from '@vv/design-system/GrhSection.astro';
 import GrhDualPortal from '../components/sections/GrhDualPortal.astro';
 import GrhTourismGrid from '../components/sections/GrhTourismGrid.astro';
-import GrhEventsList from '../components/sections/GrhEventsList.astro';
 import GrhNewsEvents from '../components/sections/GrhNewsEvents.astro';
 import GrhCtaBand from '../components/sections/GrhCtaBand.astro';
 import GrhFacts from '../components/sections/GrhFacts.astro';
@@ -43,6 +42,8 @@ const events = (await getEvents()).map((e) => ({
   title: e.title,
   startDate: e.startDate,
   endDate: e.endDate,
+  endsAt: e.endsAt,
+  allDay: e.allDay,
   location: e.location,
   ortsteil: e.ortsteil,
   teaser: e.teaser,

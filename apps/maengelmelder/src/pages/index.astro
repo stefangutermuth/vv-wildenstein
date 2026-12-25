@@ -86,7 +86,7 @@ const STATUS_TEXT: Record<string, string> = {
     )}
   </section>
 
-  <script type="application/json" id="melder-geo" set:html={JSON.stringify(geo)}></script>
+  <script type="application/json" id="melder-geo" set:html={JSON.stringify(geo).replace(/</g, '\\u003c')}></script>
 
   <script>
     import L from 'leaflet';

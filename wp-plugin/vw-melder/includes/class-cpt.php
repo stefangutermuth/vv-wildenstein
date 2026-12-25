@@ -77,6 +77,8 @@ final class VW_Melder_CPT {
             'show_in_rest'      => true,
             // Eigene Spalte als farbige Pille (siehe VW_Melder_Admin_UI), daher keine Auto-Spalte.
             'show_admin_column' => false,
+            // QuickEdit zeigt ein Freitextfeld: neue Status-Begriffe und keine Mail an den Melder.
+            'show_in_quick_edit' => false,
             'rewrite'           => [ 'slug' => 'meldung-status' ],
         ] );
     }

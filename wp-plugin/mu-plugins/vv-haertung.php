@@ -48,6 +48,27 @@ add_action( 'template_redirect', static function () {
 	}
 } );
 
+// oEmbed nannte trotzdem /author/mrmek/ als author_url
+add_filter( 'oembed_response_data', static function ( array $data ): array {
+	unset( $data['author_name'], $data['author_url'] );
+	return $data;
+} );
+
+/* --- 2b) Login-Bremse: 5 Fehlversuche je IP, dann 15 Minuten Pause --------- */
+function vv_login_bremse_key(): string {
+	return 'vv_login_fehl_' . md5( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) );
+}
+add_action( 'wp_login_failed', static function () {
+	$k = vv_login_bremse_key();
+	set_transient( $k, (int) get_transient( $k ) + 1, 15 * MINUTE_IN_SECONDS );
+} );
+add_filter( 'authenticate', static function ( $user ) {
+	if ( (int) get_transient( vv_login_bremse_key() ) >= 5 ) {
+		return new WP_Error( 'vv_login_gesperrt', 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.' );
+	}
+	return $user;
+}, 99 );
+
 /* --- 3) Version und Hinweise verbergen ------------------------------------ */
 remove_action( 'wp_head', 'wp_generator' );
 add_filter( 'the_generator', '__return_empty_string' );

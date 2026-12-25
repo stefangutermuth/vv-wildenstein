@@ -12,6 +12,15 @@ final class VW_Melder_REST_Submit {
 
     public static function init(): void {
         add_action( 'rest_api_init', [ __CLASS__, 'register' ] );
+        add_action( 'before_delete_post', [ __CLASS__, 'fotos_loeschen' ] );
+    }
+
+    /** Endgültig gelöschte Meldung (auch Papierkorb nach 30 Tagen): ihre Fotos sind sonst weiter öffentlich abrufbar. */
+    public static function fotos_loeschen( $post_id ): void {
+        if ( get_post_type( $post_id ) !== 'vw_meldung' ) { return; }
+        foreach ( get_children( [ 'post_parent' => $post_id, 'post_type' => 'attachment', 'fields' => 'ids' ] ) as $att_id ) {
+            wp_delete_attachment( (int) $att_id, true );
+        }
     }
 
     public static function register(): void {
@@ -24,6 +33,28 @@ final class VW_Melder_REST_Submit {
 
     public const RATE_LIMIT  = 5;
     public const RATE_WINDOW = HOUR_IN_SECONDS;
+
+    /**
+     * Zählt den Versuch atomar in der Datenbank und gibt den neuen Stand zurück.
+     * Ein Transient wird erst gelesen und dann geschrieben: 20 parallele Anfragen
+     * lasen alle 0 und kamen durch. Ein Schlüssel je Stunde, alte werden mitgelöscht.
+     */
+    private static function zaehle( string $key ): int {
+        global $wpdb;
+        $stunde = (int) floor( time() / self::RATE_WINDOW );
+        $name   = $key . '_' . $stunde;
+        $wpdb->query( $wpdb->prepare(
+            "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '1', 'no')
+             ON DUPLICATE KEY UPDATE option_value = option_value + 1",
+            $name
+        ) );
+        $wpdb->query( $wpdb->prepare(
+            "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name NOT LIKE %s",
+            $wpdb->esc_like( 'vw_melder_rl_' ) . '%',
+            '%' . $wpdb->esc_like( '_' . $stunde )
+        ) );
+        return (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+    }
 
     /** @return WP_REST_Response|WP_Error */
     public static function handle( WP_REST_Request $req ) {
@@ -38,8 +69,7 @@ final class VW_Melder_REST_Submit {
         // IPv6: ein Anschluss hat ein ganzes /64-Netz, also je Netz zählen statt je Adresse.
         $bin     = (string) @inet_pton( $ip );
         $rate_k  = 'vw_melder_rl_' . ( strlen( $bin ) === 16 ? VW_Melder_Helpers::hash_ip( bin2hex( substr( $bin, 0, 8 ) ) ) : $ip_hash );
-        $count   = (int) get_transient( $rate_k );
-        if ( $count >= self::RATE_LIMIT ) {
+        if ( self::zaehle( $rate_k ) > self::RATE_LIMIT ) {
             return new WP_Error( 'vw_melder_rate_limit', 'Zu viele Meldungen. Bitte versuchen Sie es später erneut.', [ 'status' => 429 ] );
         }
 
@@ -119,7 +149,6 @@ final class VW_Melder_REST_Submit {
         }
 
         // Erst nach Erfolg zählen: ein abgelehntes Foto sperrt den Bürger nicht aus.
-        set_transient( $rate_k, $count + 1, self::RATE_WINDOW );
         self::notify_admin( $post_id, $title, $r_name, $r_email );
 
         return new WP_REST_Response( [ 'ok' => true, 'id' => $post_id ], 201 );

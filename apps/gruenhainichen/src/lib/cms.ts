@@ -73,6 +73,8 @@ export interface EventItem {
   title: string;
   startDate: Date;
   endDate?: Date;
+  /** Tatsächliches Ende, auch am selben Tag (endDate fehlt dann für die Anzeige). */
+  endsAt?: Date;
   location: string;
   ortsteil?: Ortsteil;
   teaser: string;

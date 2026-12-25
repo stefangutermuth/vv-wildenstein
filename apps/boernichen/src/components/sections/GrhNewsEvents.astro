@@ -15,6 +15,8 @@ interface EventItem {
   title: string;
   startDate: Date;
   endDate?: Date;
+  endsAt?: Date;
+  allDay?: boolean;
   location: string;
   teaser: string;
   image?: string;
@@ -29,6 +31,12 @@ const { news = [], events = [] } = Astro.props;
 const newsList = news;
 const [featuredEvent, ...restEvents] = events;
 const eventList = restEvents.slice(0, 4);
+/* Ende in ms: Der Browser entfernt Termine, die seit dem Bau zu Ende gingen. */
+const ende = (e: EventItem) => {
+  const d = new Date(e.endsAt ?? e.endDate ?? e.startDate);
+  if (e.allDay || !(e.endsAt ?? e.endDate)) d.setHours(23, 59, 59, 999);
+  return d.valueOf();
+};
 
 const categoryLabel: Record<string, string> = {
   verwaltung: 'Verwaltung',
@@ -109,7 +117,7 @@ const fmtMon = (d: Date) => new Intl.DateTimeFormat('de-DE', { month: 'short' })
         </header>
 
         {featuredEvent ? (
-          <a class="grh-ne__event-feature" href={featuredEvent.href}>
+          <a class="grh-ne__event-feature" href={featuredEvent.href} data-ende={ende(featuredEvent)}>
             <span class="grh-ne__event-img">
               {featuredEvent.image
                 ? <img src={featuredEvent.image} alt={featuredEvent.title} loading="lazy" decoding="async" />
@@ -133,7 +141,7 @@ const fmtMon = (d: Date) => new Intl.DateTimeFormat('de-DE', { month: 'short' })
         {eventList.length > 0 && (
           <ul class="grh-ne__event-list">
             {eventList.map((e) => (
-              <li>
+              <li data-ende={ende(e)}>
                 <details class="grh-ne__event-acc">
                   <summary class="grh-ne__event-li">
                     <span class="grh-ne__event-li-date">
@@ -504,3 +512,10 @@ const fmtMon = (d: Date) => new Intl.DateTimeFormat('de-DE', { month: 'short' })
     padding: var(--grh-space-4) 0;
   }
 </style>
+
+<script>
+  // Die Seite wird nur einmal am Tag gebaut: Termine, die inzwischen vorbei sind, entfernen.
+  document.querySelectorAll<HTMLElement>('.grh-ne__events [data-ende]').forEach((el) => {
+    if (Number(el.dataset.ende) < Date.now()) el.remove();
+  });
+</script>

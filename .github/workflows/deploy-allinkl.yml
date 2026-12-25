@@ -32,7 +32,7 @@ on:
   repository_dispatch:
     types: [vv-content-updated]
   schedule:
-    - cron: '0 4 * * *' # täglich 04:00 UTC (06:00 MESZ) als Fallback-Rebuild
+    - cron: '17 2 * * *' # täglich 02:17 UTC als Fallback-Rebuild; keine volle Stunde, die verschiebt GitHub um Stunden
 
 # Mehrere schnell aufeinanderfolgende Auslöser zu einem Lauf bündeln; laufenden
 # Deploy NICHT abbrechen (rsync soll sauber zu Ende laufen) — der nächste reiht sich an.
@@ -117,8 +117,6 @@ jobs:
           # Kein PUBLIC_STAGING mehr → kein noindex.
           # Die Seite ist seit 16.08.2026 unter www.gruenhainichen.com live
           # und soll von Suchmaschinen gefunden werden.
-          WP_AUTH_USER: ${{ secrets.WP_AUTH_USER }}
-          WP_AUTH_PASS: ${{ secrets.WP_AUTH_PASS }}
           # Von WordPress oder vom Morgenlauf angestoßen: Zwischenspeicher zu
           # Beginn leeren, damit auch Löschungen, Bild- und Kategorieänderungen
           # sofort ankommen (seit 28.09.2026). Code-Pushes bauen weiter mit
@@ -132,7 +130,7 @@ jobs:
           ziel: gruenhainichen.com/
           mindestseiten: '800'
           rsync-optionen: >-
-            --delete --exclude='.htaccess.local'
+            --delete-after --exclude='.htaccess.local'
           ssh-key: ${{ secrets.ALLINKL_SSH_KEY }}
           known-hosts: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
           ssh-user: ${{ secrets.ALLINKL_SSH_USER }}
@@ -174,8 +172,6 @@ jobs:
         env:
           PUBLIC_CMS_SOURCE: wordpress
           # Kein PUBLIC_STAGING mehr → kein noindex; Live-Seite wird von Suchmaschinen gefunden.
-          WP_AUTH_USER: ${{ secrets.WP_AUTH_USER }}
-          WP_AUTH_PASS: ${{ secrets.WP_AUTH_PASS }}
 
       - name: Hochladen nach boernichen.de/
         uses: ./.github/actions/hochladen
@@ -184,7 +180,7 @@ jobs:
           ziel: boernichen.de/
           mindestseiten: '20'
           rsync-optionen: >-
-            --delete --exclude='.htaccess.local'
+            --delete-after --exclude='.htaccess.local'
           ssh-key: ${{ secrets.ALLINKL_SSH_KEY }}
           known-hosts: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
           ssh-user: ${{ secrets.ALLINKL_SSH_USER }}

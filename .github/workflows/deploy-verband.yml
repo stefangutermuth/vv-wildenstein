@@ -26,7 +26,7 @@ on:
       - 'apps/verband/**'
       - '.github/workflows/deploy-verband.yml'
   schedule:
-    - cron: '30 4 * * *' # täglich 04:30 UTC (Versatz zu den anderen Jobs)
+    - cron: '47 2 * * *' # täglich 02:47 UTC (Versatz zu den anderen Jobs, keine volle Stunde)
   workflow_dispatch:
 
 concurrency:
@@ -58,8 +58,6 @@ jobs:
       - name: Astro bauen (Inhalte aus cms.vv-wildenstein.com, indexierbar)
         run: npm run build:verband
         env:
-          WP_AUTH_USER: ${{ secrets.WP_AUTH_USER }}
-          WP_AUTH_PASS: ${{ secrets.WP_AUTH_PASS }}
 
       - name: Hochladen nach vv-wildenstein-frontend/
         uses: ./.github/actions/hochladen
@@ -68,7 +66,7 @@ jobs:
           ziel: vv-wildenstein-frontend/
           mindestseiten: '850'
           rsync-optionen: >-
-            --delete --exclude='.well-known'
+            --delete-after --exclude='.well-known'
           ssh-key: ${{ secrets.ALLINKL_SSH_KEY }}
           known-hosts: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
           ssh-user: ${{ secrets.ALLINKL_SSH_USER }}

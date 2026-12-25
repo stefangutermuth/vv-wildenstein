@@ -12,6 +12,7 @@
  * Default ist die Live-Installation.
  */
 
+import { entschaerfeSlug } from '@vv/design-system/slug.ts';
 import type { NewsItem, NewsCategory, Ortsteil, EventItem, AmtsblattItem, CptEntry, CptKontakt, CptGalleryImage } from './cms';
 
 /* Jeder Abruf dieser Datei bricht nach 30 s ab: Ein hängender Server hielt sonst
@@ -183,7 +184,7 @@ function mapWPPostToNewsItem(p: WPPost): NewsItem | null {
     image,
     excerpt,
     featured: p.sticky ?? false,
-    href: p.link,
+    href: `https://vv-wildenstein.com/neuigkeiten/${entschaerfeSlug(p.slug)}/`,
   };
 }
 
@@ -331,7 +332,7 @@ export async function fetchWordPressEvents(): Promise<EventItem[]> {
     .filter((e) => {
       // Ganztägige Termine gelten bis zum Ende ihres letzten Tages (WordPress liefert
       // dann nur das Datum, das sonst als Mitternacht gelesen würde).
-      const endRef = new Date(e.endDate ?? e.startDate);
+      const endRef = new Date(e.endsAt ?? e.endDate ?? e.startDate);
       if (e.allDay) endRef.setHours(23, 59, 59, 999);
       return endRef.valueOf() >= now.valueOf();
     })
@@ -343,6 +344,7 @@ function mapVWEvent(ev: VWEvent): EventItem | null {
   const startDate = new Date(ev.start);
   if (Number.isNaN(startDate.valueOf())) return null;
   let endDate = ev.end ? new Date(ev.end) : undefined;
+  const endsAt = endDate && !Number.isNaN(endDate.valueOf()) ? endDate : undefined;
   // Gleicher Kalendertag: kein mehrtägiger Termin (sonst „23.08. – 23.08.").
   if (endDate && endDate.toDateString() === startDate.toDateString()) endDate = undefined;
 
@@ -359,12 +361,14 @@ function mapVWEvent(ev: VWEvent): EventItem | null {
     title: decodeEntities(ev.title),
     startDate,
     endDate: endDate && !Number.isNaN(endDate.valueOf()) ? endDate : undefined,
+    endsAt,
     location,
     ortsteil,
     teaser: decodeEntities(stripHtml(ev.description_html)).trim().slice(0, 180),
     featured: false,
     image: ev.image?.url,
-    href: ev.permalink,
+    // Direkt auf die Verbandsseite statt über die Umleitung vom CMS (gleicher Pfad wie dort).
+    href: `https://vv-wildenstein.com/veranstaltungen/${ev.slug}/`,
     // Ganztägig oder Startzeit 00:00 (Redaktion hat nur ein Datum erfasst):
     // In beiden Fällen wäre „00:00 Uhr" eine falsche Angabe.
     allDay: ev.all_day || /T00:00/.test(String(ev.start)),

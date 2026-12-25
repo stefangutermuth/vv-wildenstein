@@ -309,8 +309,8 @@ export async function fetchWordPressEvents(opts: { includePast?: boolean } = {})
 /** Ganztägige Termine gelten bis zum Ende ihres letzten Tages (WordPress liefert
  *  dann nur das Datum, das als Mitternacht gelesen würde: Der Adventskalender
  *  wäre am 24.12. ab 1 Uhr verschwunden). */
-function terminEnde(e: { startDate: Date; endDate?: Date; allDay?: boolean }): number {
-  const ende = new Date(e.endDate ?? e.startDate);
+function terminEnde(e: { startDate: Date; endDate?: Date; endsAt?: Date; allDay?: boolean }): number {
+  const ende = new Date(e.endsAt ?? e.endDate ?? e.startDate);
   if (e.allDay) ende.setHours(23, 59, 59, 999);
   return ende.valueOf();
 }
@@ -321,6 +321,7 @@ function mapVWEvent(ev: VWEvent): EventItem | null {
   if (Number.isNaN(startDate.valueOf())) return null;
   let endDate = ev.end ? new Date(ev.end) : undefined;
   if (endDate && Number.isNaN(endDate.valueOf())) endDate = undefined;
+  const endsAt = endDate;
   // Tagesgenauer Vergleich (lokal): wenn Start- und End-Datum auf den gleichen
   // Kalendertag fallen, ist es kein mehrtägiges Event — endDate weglassen,
   // sonst rendern wir Quatsch wie „23.–23. August".
@@ -340,6 +341,7 @@ function mapVWEvent(ev: VWEvent): EventItem | null {
     title: decodeEntities(ev.title),
     startDate,
     endDate,
+    endsAt,
     location,
     ortsteil,
     teaser: decodeEntities(stripHtml(ev.description_html)).trim().slice(0, 180),

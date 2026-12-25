@@ -32,7 +32,7 @@ final class VW_Events_Mailer {
         $end     = (string) get_post_meta( $post_id, '_vw_event_end', true );
         $all_day = (bool)   get_post_meta( $post_id, '_vw_event_all_day', true );
         return [
-            'title'         => get_the_title( $post_id ),
+            'title'         => html_entity_decode( get_the_title( $post_id ), ENT_QUOTES, 'UTF-8' ),
             'start'         => $start,
             'end'           => $end,
             'when'          => vw_events_format_date_range( $start, $end, $all_day, ', ' ),

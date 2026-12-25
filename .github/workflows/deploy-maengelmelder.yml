@@ -21,10 +21,10 @@ on:
       - 'apps/maengelmelder/**'
       - '.github/workflows/deploy-maengelmelder.yml'
   schedule:
-    # Sicherheitsnetz: 1× täglich (04:00 UTC ≈ 06:00 lokal). Der eigentliche
+    # Sicherheitsnetz: 1× täglich (02:37 UTC; keine volle Stunde, die verschiebt GitHub um Stunden). Der eigentliche
     # Auslöser ist jetzt WordPress (repository_dispatch). Wenige geplante Läufe
     # = kaum noch GitHub-Infrastruktur-Aussetzer-Mails.
-    - cron: '0 4 * * *'
+    - cron: '37 2 * * *'
   workflow_dispatch:
 
 # Viele Auslöser kurz hintereinander (Freigaben im Melder) zu einem Lauf bündeln,
@@ -61,7 +61,7 @@ jobs:
           # 8 feste Seiten + eine je Meldung (25.12.2026: 37). Ein leerer Bau hätte nur die 8.
           mindestseiten: '15'
           rsync-optionen: >-
-            --delete --exclude='.well-known'
+            --delete-after --exclude='.well-known'
           ssh-key: ${{ secrets.ALLINKL_SSH_KEY }}
           known-hosts: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
           ssh-user: ${{ secrets.ALLINKL_SSH_USER }}

@@ -188,8 +188,10 @@ final class VV_Statusleiste {
 			'Accept'     => 'application/vnd.github+json',
 			'User-Agent' => 'vv-statusleiste',
 		];
-		if ( defined( 'VV_DEPLOY_GH_TOKEN' ) && VV_DEPLOY_GH_TOKEN ) {
-			$headers['Authorization'] = 'Bearer ' . VV_DEPLOY_GH_TOKEN;
+		$token = defined( 'VV_DEPLOY_GH_ACTIONS_TOKEN' ) && VV_DEPLOY_GH_ACTIONS_TOKEN ? VV_DEPLOY_GH_ACTIONS_TOKEN
+			: ( defined( 'VV_DEPLOY_GH_TOKEN' ) ? VV_DEPLOY_GH_TOKEN : '' );
+		if ( $token ) {
+			$headers['Authorization'] = 'Bearer ' . $token;
 		}
 		$resp = wp_remote_get(
 			'https://api.github.com/repos/' . self::REPO . $pfad,

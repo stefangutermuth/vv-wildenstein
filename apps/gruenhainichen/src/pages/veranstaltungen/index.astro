@@ -31,6 +31,8 @@ const ortsteilLabel = (slug: string) => ORTSTEIL_LABEL[slug] ?? slug.replace(/^.
 // Enrich für Frontend
 type Enriched = typeof events[number] & {
   isPast: boolean;
+  /** Ende in ms: der Browser blendet aus, was seit dem Bau zu Ende ging. */
+  ende: number;
   year: string;
   monthKey: string; // YYYY-MM
   monthLabel: string;
@@ -51,12 +53,15 @@ const plakate = await kleineBilder(events.filter(kommend).map((e) => e.image));
 
 const enriched: Enriched[] = events.map((e) => {
   const isPast = (e.endDate ?? e.startDate).valueOf() < startOfToday.valueOf();
+  const endeD = new Date(e.endsAt ?? e.endDate ?? e.startDate);
+  if (e.allDay || !(e.endsAt ?? e.endDate)) endeD.setHours(23, 59, 59, 999);
   const y = e.startDate.getFullYear();
   const m = String(e.startDate.getMonth() + 1).padStart(2, '0');
   const d = String(e.startDate.getDate()).padStart(2, '0');
   return {
     ...e,
     isPast,
+    ende: endeD.valueOf(),
     year: String(y),
     monthKey: `${y}-${m}`,
     monthLabel: fmtMonthYear.format(new Date(y, e.startDate.getMonth(), 1)),
@@ -168,6 +173,7 @@ const defaultMonthKey = months.find((m) => m.key >= currentMonthKey)?.key ?? mon
                   href={`/veranstaltungen/${e.slug}`}
                   data-grh-ev-item
                   data-past={e.isPast ? '1' : '0'}
+                  data-ende={e.ende}
                   data-ortsteil={e.ortsteil ?? ''}
                   data-search={`${e.title} ${e.location ?? ''} ${e.teaser ?? ''}`.toLowerCase()}
                   data-month={e.monthKey}
@@ -213,6 +219,7 @@ const defaultMonthKey = months.find((m) => m.key >= currentMonthKey)?.key ?? mon
             href={`/veranstaltungen/${e.slug}`}
             data-grh-ev-item
             data-past={e.isPast ? '1' : '0'}
+                  data-ende={e.ende}
             data-ortsteil={e.ortsteil ?? ''}
             data-search={`${e.title} ${e.location ?? ''} ${e.teaser ?? ''}`.toLowerCase()}
             data-month={e.monthKey}
@@ -268,6 +275,7 @@ const defaultMonthKey = months.find((m) => m.key >= currentMonthKey)?.key ?? mon
                     href={`/veranstaltungen/${e.slug}`}
                     data-grh-ev-item
                     data-past={e.isPast ? '1' : '0'}
+                  data-ende={e.ende}
                     data-ortsteil={e.ortsteil ?? ''}
                     data-search={`${e.title} ${e.location ?? ''} ${e.teaser ?? ''}`.toLowerCase()}
                     data-month={e.monthKey}
@@ -645,7 +653,7 @@ const defaultMonthKey = months.find((m) => m.key >= currentMonthKey)?.key ?? mon
       const perMonthCount: Record<string, number> = {};
 
       for (const el of items) {
-        const isPast = el.dataset.past === '1';
+        const isPast = el.dataset.past === '1' || Number(el.dataset.ende) < Date.now();
         const ortsteil = el.dataset.ortsteil ?? '';
         const searchIdx = el.dataset.search ?? '';
         const month = el.dataset.month ?? '';

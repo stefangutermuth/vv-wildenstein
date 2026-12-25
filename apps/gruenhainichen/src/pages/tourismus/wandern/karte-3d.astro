@@ -192,7 +192,7 @@ const gesamtKm = routen.reduce((a, r) => a + r.km, 0).toFixed(1);
     </div>
   </section>
 
-  <script type="application/json" id="grh-w3-daten" set:html={JSON.stringify(kartenDaten)} />
+  <script type="application/json" id="grh-w3-daten" set:html={JSON.stringify(kartenDaten).replace(/</g, "\\u003c")} />
 </BaseLayout>
 
 <script>

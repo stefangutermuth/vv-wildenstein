@@ -59,7 +59,9 @@ runs:
       shell: bash
       run: |
         for i in 1 2 3; do
-          if rsync -avz --human-readable ${{ inputs.rsync-optionen }} \
+          # --delay-updates: neue Dateien erst am Ende an ihren Platz, damit Seiten
+          # während des Uploads nicht auf schon gelöschte CSS/JS zeigen.
+          if rsync -avz --human-readable --delay-updates ${{ inputs.rsync-optionen }} \
             -e "ssh -o ConnectTimeout=30" \
             "${{ inputs.quelle }}" \
             "${{ inputs.ssh-user }}@${{ inputs.ssh-host }}:/www/htdocs/w01f6038/${{ inputs.ziel }}"; then

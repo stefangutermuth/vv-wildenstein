@@ -5,7 +5,13 @@
  *              Börnichen …) an, sobald auf vv-wildenstein.com ein Beitrag oder
  *              Termin angelegt, geändert oder gelöscht wird.
  * Author:      GUMU
- * Version:     1.2.1
+ * Version:     1.3.0
+ *
+ * 1.3.0 — Neuer Weg: Ist VV_DEPLOY_GH_ACTIONS_TOKEN gesetzt (Fine-grained-Token
+ *         NUR mit „Actions: Read and write“), startet das Plugin die Workflows
+ *         direkt (workflow_dispatch). Der alte Token braucht „Contents: write“
+ *         und dürfte damit Code auf main schieben. Ohne neuen Token bleibt alles
+ *         beim Alten.
  *
  * 1.2.1 — Inhaltstyp „projekt“ und seine Kategorien lösen einen Neubau aus
  *         (Projekte sind seit 16.11.2026 keine Seiten mehr).
@@ -163,8 +169,44 @@ foreach ( array( 'created_term', 'edited_term', 'delete_term' ) as $vv_hook ) {
  * Schickt das repository_dispatch an GitHub — gedrosselt über ein Transient,
  * damit ein Schwung Speichervorgänge nur einen Build erzeugt.
  */
+/**
+ * Startet Workflows per workflow_dispatch mit dem Actions-Token.
+ * Gibt 204 zurück, wenn alle angenommen wurden, sonst den ersten Fehlercode (0 = Netzfehler).
+ * Auch vom Mängelmelder-Plugin genutzt.
+ */
+function vv_deploy_actions_dispatch( array $dateien, bool $blocking = true ): int {
+	foreach ( $dateien as $datei ) {
+		$r = wp_remote_post(
+			'https://api.github.com/repos/' . VV_DEPLOY_REPO . '/actions/workflows/' . $datei . '/dispatches',
+			array(
+				'timeout'  => 8,
+				'blocking' => $blocking,
+				'headers'  => array(
+					'Accept'        => 'application/vnd.github+json',
+					'Authorization' => 'Bearer ' . VV_DEPLOY_GH_ACTIONS_TOKEN,
+					'User-Agent'    => 'vv-deploy-webhook',
+					'Content-Type'  => 'application/json',
+				),
+				'body'     => wp_json_encode( array( 'ref' => 'main' ) ),
+			)
+		);
+		if ( ! $blocking ) {
+			continue;
+		}
+		$code = is_wp_error( $r ) ? 0 : (int) wp_remote_retrieve_response_code( $r );
+		if ( 204 !== $code ) {
+			return $code;
+		}
+	}
+	return 204;
+}
+
+function vv_deploy_actions_token_da(): bool {
+	return defined( 'VV_DEPLOY_GH_ACTIONS_TOKEN' ) && VV_DEPLOY_GH_ACTIONS_TOKEN;
+}
+
 function vv_deploy_trigger( $reason ) {
-	if ( ! defined( 'VV_DEPLOY_GH_TOKEN' ) || ! VV_DEPLOY_GH_TOKEN ) {
+	if ( ! vv_deploy_actions_token_da() && ( ! defined( 'VV_DEPLOY_GH_TOKEN' ) || ! VV_DEPLOY_GH_TOKEN ) ) {
 		return; // Token fehlt → still nichts tun (Seite funktioniert normal weiter).
 	}
 	/* Sammelmodus (seit 1.2.0): Bei einer großen einmaligen Pflegerunde viele
@@ -184,6 +226,19 @@ function vv_deploy_trigger( $reason ) {
 		return; // Innerhalb des Drossel-Fensters bereits ausgelöst.
 	}
 	set_site_transient( 'vv_deploy_pending', 1, VV_DEPLOY_THROTTLE );
+
+	if ( vv_deploy_actions_token_da() ) {
+		$code = vv_deploy_actions_dispatch( array( 'deploy-allinkl.yml', 'deploy-verband.yml' ) );
+		if ( 204 === $code ) {
+			delete_site_transient( 'vv_deploy_fehler' );
+			return;
+		}
+		$grund = 'GitHub-Antwort ' . $code . ' (Actions-Token)';
+		error_log( '[vv-deploy] Fehler: ' . $grund );
+		set_site_transient( 'vv_deploy_fehler', wp_date( 'd.m.Y H:i' ) . ', ' . $grund, DAY_IN_SECONDS );
+		delete_site_transient( 'vv_deploy_pending' );
+		return;
+	}
 
 	$response = wp_remote_post(
 		'https://api.github.com/repos/' . VV_DEPLOY_REPO . '/dispatches',

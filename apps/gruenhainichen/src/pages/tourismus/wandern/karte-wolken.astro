@@ -208,7 +208,7 @@ const schwierigkeitLabel: Record<string, string> = { leicht: 'Leicht', mittel: '
     </div>
   </section>
 
-  <script type="application/json" id="wk-daten" set:html={JSON.stringify(kartenDaten)} />
+  <script type="application/json" id="wk-daten" set:html={JSON.stringify(kartenDaten).replace(/</g, "\\u003c")} />
 </BaseLayout>
 
 <script>

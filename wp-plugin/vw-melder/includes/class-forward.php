@@ -310,7 +310,7 @@ final class VW_Melder_Forward {
         $intro = self::intro_html( $note, $by, $rcpt, $recipients, $test_mode, $send_to );
         $html  = VW_Melder_Export::render_document( [ $post ], true, $intro );
 
-        $subject = sprintf( __( 'Mängelmeldung #%1$d: %2$s', 'vw-melder' ), $post_id, get_the_title( $post_id ) );
+        $subject = sprintf( __( 'Mängelmeldung #%1$d: %2$s', 'vw-melder' ), $post_id, html_entity_decode( get_the_title( $post_id ), ENT_QUOTES, 'UTF-8' ) );
         if ( $test_mode ) {
             $subject = '[TEST] ' . $subject;
         }

@@ -134,7 +134,7 @@ final class VW_Melder_Export {
 
         return [
             'id'        => $post->ID,
-            'titel'     => get_the_title( $post ),
+            'titel'     => html_entity_decode( get_the_title( $post ), ENT_QUOTES, 'UTF-8' ),
             'datum'     => get_post_time( 'd.m.Y H:i', false, $post ),
             'freigabe'  => $freigabe,
             'status'    => $status,

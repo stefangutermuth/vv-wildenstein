@@ -30,14 +30,8 @@ final class VW_Events_REST_Ical {
             'orderby'        => 'meta_value',
             'order'          => 'ASC',
             'tax_query'      => [],
-            'meta_query'     => [
-                [
-                    'key'     => '_vw_event_start',
-                    'value'   => current_time( 'Y-m-d\TH:i:s' ),
-                    'compare' => '>=',
-                    'type'    => 'DATETIME',
-                ],
-            ],
+            // Wie die REST-Liste: laufende, mehrtägige und wiederkehrende Termine gehören dazu.
+            'meta_query'     => vw_events_meta_query_relevant(),
         ];
 
         $standort = (string) $req->get_param( 'standort' );
@@ -93,7 +87,7 @@ final class VW_Events_REST_Ical {
             $out .= "BEGIN:VEVENT\r\n";
             $out .= 'UID:' . self::esc( $uid ) . "\r\n";
             $out .= 'DTSTAMP:' . $now_utc . "\r\n";
-            $out .= 'SUMMARY:' . self::esc( get_the_title( $post ) ) . "\r\n";
+            $out .= 'SUMMARY:' . self::esc( html_entity_decode( get_the_title( $post ), ENT_QUOTES, 'UTF-8' ) ) . "\r\n";
             $out .= 'URL:' . self::esc( get_permalink( $post ) ) . "\r\n";
 
             if ( $all_day ) {

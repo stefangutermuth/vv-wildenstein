@@ -6,6 +6,8 @@ interface Event {
   title: string;
   startDate: Date;
   endDate?: Date;
+  endsAt?: Date;
+  allDay?: boolean;
   location: string;
   ortsteil?: 'borstendorf' | 'gruenhainichen' | 'waldkirchen';
   teaser: string;
@@ -64,6 +66,12 @@ const enriched = events.map((e) => ({
   bild: e.image ? bilder.get(e.image) : undefined,
 }));
 const hintergrund = (b?: { winzig?: string }) => (b?.winzig ? `--evs-img: url('${b.winzig}')` : undefined);
+/* Ende in ms für das Ausblenden im Browser: Die Seite wird nur einmal am Tag gebaut. */
+const ende = (e: Event) => {
+  const d = new Date(e.endsAt ?? e.endDate ?? e.startDate);
+  if (e.allDay || !(e.endsAt ?? e.endDate)) d.setHours(23, 59, 59, 999);
+  return d.valueOf();
+};
 const single = enriched.filter((e) => !e.endDate);
 const multi  = enriched.filter((e) => !!e.endDate);
 
@@ -117,7 +125,7 @@ const monShort = (d: Date) => fmtMon.format(d).replace('.', '');
       <div class="grh-evs__carousel" data-grh-carousel>
         <ol class="grh-evs__day-track" data-grh-carousel-track>
           {single.map((e) => (
-            <li class="grh-evs__day" data-ortsteil={e.ortsteil ?? ''} data-category={e.category}>
+            <li class="grh-evs__day" data-ende={ende(e)} data-ortsteil={e.ortsteil ?? ''} data-category={e.category}>
               <a href={e.href ?? '#'} class="grh-evs__day-link">
                 <div class="grh-evs__poster" style={hintergrund(e.bild)}>
                   {e.bild ? (
@@ -177,7 +185,7 @@ const monShort = (d: Date) => fmtMon.format(d).replace('.', '');
       {/* Stack — kompakte Streifen, Klick auf den Streifen klappt Details auf */}
       <ul class="grh-evs__stack">
         {multi.map((e) => (
-          <li class="grh-evs__stack-item">
+          <li class="grh-evs__stack-item" data-ende={ende(e)}>
             <details class="grh-evs__stack-details">
               <summary class="grh-evs__stack-summary">
                 <span class="grh-evs__stack-thumb" style={hintergrund(e.bild)}>
@@ -913,6 +921,10 @@ const monShort = (d: Date) => fmtMon.format(d).replace('.', '');
 </style>
 
 <script>
+  // Termine, die seit dem Bau zu Ende gingen, entfernen (vor dem Filter-Code).
+  document.querySelectorAll<HTMLElement>('[data-ende]').forEach((el) => {
+    if (Number(el.dataset.ende) < Date.now()) el.remove();
+  });
   // Tagesveranstaltungen — Carousel + Live-Filter (Ort + Kategorie)
   document.querySelectorAll<HTMLElement>('[data-grh-evs-section]').forEach((section) => {
     const track = section.querySelector<HTMLElement>('[data-grh-carousel-track]');

@@ -45,6 +45,11 @@ function vv_downloads_alle_rest() {
 	$gruppen = [];
 
 	foreach ( $posts as $p ) {
+		// Nur, was Gäste auch beim Download Manager laden dürfen.
+		$zugriff = (array) get_post_meta( $p->ID, '__wpdm_access', true );
+		if ( ! in_array( 'guest', $zugriff, true ) || get_post_meta( $p->ID, '__wpdm_password', true ) !== '' ) {
+			continue;
+		}
 
 		// Datei(en) des Pakets — der Download-Manager legt sie als serialisiertes Meta ab.
 		$files = get_post_meta( $p->ID, '__wpdm_files', true );

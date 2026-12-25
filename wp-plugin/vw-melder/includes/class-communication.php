@@ -133,7 +133,7 @@ final class VW_Melder_Communication {
             return;
         }
 
-        $title    = get_the_title( $post_id );
+        $title    = html_entity_decode( get_the_title( $post_id ), ENT_QUOTES, 'UTF-8' );
         $reply_to = VW_Melder_Settings::notify_recipients()[0] ?? get_option( 'admin_email' );
         $subject  = sprintf( __( 'Ihre Mängelmeldung: %s', 'vw-melder' ), $title );
         $body     = $message . "\n\n—\n"

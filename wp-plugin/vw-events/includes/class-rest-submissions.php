@@ -90,6 +90,13 @@ final class VW_Events_REST_Submissions {
         }
         $categories = array_values( array_unique( array_map( 'sanitize_key', (array) $categories ) ) );
 
+        // Nur vorhandene Orte und Kategorien: wp_set_object_terms legt fehlende sonst an.
+        $standorte  = array_values( array_filter( $standorte, static fn( $s ) => (bool) term_exists( $s, 'vw_standort' ) ) );
+        $categories = array_values( array_filter( $categories, static fn( $s ) => (bool) term_exists( $s, 'vw_event_category' ) ) );
+        if ( empty( $standorte ) ) {
+            $errors['standort'] = __( 'Mindestens einen Standort wählen.', 'vw-events' );
+        }
+
         if ( ! VW_Events_Turnstile::verify( $turnstile, $ip ) ) {
             $errors['turnstile_token'] = __( 'Bot-Schutz fehlgeschlagen. Bitte erneut versuchen.', 'vw-events' );
         }
@@ -138,7 +145,8 @@ final class VW_Events_REST_Submissions {
             'post_type'    => 'vw_event',
             'post_status'  => 'pending',
             'post_title'   => sanitize_text_field( $title ),
-            'post_content' => wp_kses_post( $description ),
+            // Kurzcodes von Fremden würden nach der Freigabe ausgeführt.
+            'post_content' => wp_kses_post( strip_shortcodes( $description ) ),
         ], true );
 
         if ( is_wp_error( $post_id ) ) {
@@ -146,9 +154,11 @@ final class VW_Events_REST_Submissions {
         }
 
         // Meta
-        $start = sanitize_text_field( $start );
+        // Einheitliches Format wie im Admin-Feld, sonst brechen Sortierung und Filter.
+        $norm  = static fn( string $v ): string => wp_date( 'Y-m-d\\TH:i', ( new DateTimeImmutable( $v, wp_timezone() ) )->getTimestamp() );
+        $start = $norm( $start );
         update_post_meta( $post_id, '_vw_event_start', $start );
-        if ( $end !== '' )            update_post_meta( $post_id, '_vw_event_end', sanitize_text_field( $end ) );
+        if ( $end !== '' )            update_post_meta( $post_id, '_vw_event_end', $norm( $end ) );
         update_post_meta( $post_id, '_vw_event_all_day', $all_day );
         update_post_meta( $post_id, '_vw_event_repeat', 'none' );
         if ( $location_name !== '' )  update_post_meta( $post_id, '_vw_event_location_name', sanitize_text_field( $location_name ) );
