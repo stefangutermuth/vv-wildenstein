@@ -154,14 +154,8 @@ export interface AmtsblattItem {
 }
 
 export async function getAmtsblaetter(): Promise<AmtsblattItem[]> {
-  if (SOURCE === 'wordpress') {
-    try {
-      return await fetchAmtsblaetter();
-    } catch (err) {
-      console.warn('[cms] amtsblatt-Fetch fehlgeschlagen:', err);
-    }
-  }
-  return [];
+  // Ohne Fehlerfang: eine leere Amtsblatt-Seite soll nie live gehen.
+  return SOURCE === 'wordpress' ? fetchAmtsblaetter() : [];
 }
 
 async function getLocalEvents(): Promise<EventItem[]> {

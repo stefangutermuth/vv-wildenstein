@@ -113,7 +113,7 @@ final class VV_Statusleiste {
 		}
 
 		// Neubau-Anstoß gescheitert: GitHub kennt dann gar keinen Lauf, die Läufe sähen grün aus.
-		$fehler = get_site_option( 'vv_deploy_fehler' );
+		$fehler = get_site_transient( 'vv_deploy_fehler' );
 		if ( $fehler && $agg !== 'laeuft' ) {
 			$agg   = 'fehler';
 			$label = 'Neubau nicht angestoßen (' . $fehler . ')';

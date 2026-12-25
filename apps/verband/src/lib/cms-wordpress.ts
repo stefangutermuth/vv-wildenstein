@@ -175,9 +175,11 @@ async function fetchAllPages<T>(restBase: string, params: Record<string, string>
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     const res = await fetch(url.toString(), {
       headers: { Accept: 'application/json', ...buildAuthHeader() },
+      signal: AbortSignal.timeout(30_000),
     });
+    // 400 = Seite hinter dem Ende; jeder andere Fehler bricht ab, sonst fehlten Seiten still.
     if (!res.ok) {
-      if (page > 1) break; // keine weitere Seite mehr
+      if (page > 1 && res.status === 400) break;
       throw new Error(`WP REST ${restBase} ${res.status} ${res.statusText}`);
     }
     const batch = (await res.json()) as T[];
@@ -1918,9 +1920,10 @@ async function ladeCptPages(): Promise<WPPageItem[]> {
       url.searchParams.set('_embed', 'wp:featuredmedia');
       const res = await fetch(url.toString(), {
         headers: { Accept: 'application/json', ...buildAuthHeader() },
+        signal: AbortSignal.timeout(30_000),
       });
       if (!res.ok) {
-        if (pageNo > 1) break; // keine weitere Seite vorhanden
+        if (pageNo > 1 && res.status === 400) break; // Seite hinter dem Ende
         throw new Error(`WP REST ${src.restBase} ${res.status} ${res.statusText}`);
       }
       const raw = (await res.json()) as Array<
@@ -2241,9 +2244,12 @@ function ladeRohEvents(): Promise<VWEvent[]> {
         url.searchParams.set('per_page', '100');
         url.searchParams.set('from', fromDate.toISOString().slice(0, 19));
         url.searchParams.set('page', String(page));
-        const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
+        const res = await fetch(url.toString(), {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(30_000),
+        });
         if (!res.ok) {
-          if (page > 1) break;
+          if (page > 1 && res.status === 400) break;
           throw new Error(`vw-events ${res.status} ${res.statusText} (${url.pathname})`);
         }
         const batch = (await res.json()) as VWEvent[];
@@ -2766,7 +2772,7 @@ async function holeKategorieBeitraege(slug: string, anzahl: number): Promise<Kat
       headers: { Accept: 'application/json', ...buildAuthHeader() },
       signal: abbruch.signal,
     });
-    if (!katRes.ok) return [];
+    if (!katRes.ok) throw new Error(`categories ${katRes.status}`);
     const kats = (await katRes.json()) as Array<{ id: number }>;
     if (!kats.length) return [];
 
@@ -2778,7 +2784,7 @@ async function holeKategorieBeitraege(slug: string, anzahl: number): Promise<Kat
       headers: { Accept: 'application/json', ...buildAuthHeader() },
       signal: abbruch.signal,
     });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`posts ${res.status}`);
     const roh = (await res.json()) as Array<{
       slug: string;
       title: { rendered: string };
@@ -2793,8 +2799,8 @@ async function holeKategorieBeitraege(slug: string, anzahl: number): Promise<Kat
       auszug: kuerzeTeaser(b.excerpt?.rendered ?? ''),
     }));
   } catch (err) {
-    console.warn(`[verband] Beitragsliste "${slug}" nicht abrufbar:`, err);
-    return [];
+    // Bau abbrechen statt eine leere Liste zu veröffentlichen.
+    throw new Error(`[verband] Beitragsliste "${slug}" nicht abrufbar: ${(err as Error).message}`);
   } finally {
     clearTimeout(wecker);
   }
@@ -3066,7 +3072,7 @@ async function holeAusschreibungen(): Promise<Vergabeverfahren[]> {
       headers: { Accept: 'application/json', ...buildAuthHeader() },
       signal: abbruch.signal,
     });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`ausschreibungen ${res.status}`);
     const rohe = (await res.json()) as Array<{
       title?: { rendered?: string };
       date?: string;
@@ -3079,8 +3085,7 @@ async function holeAusschreibungen(): Promise<Vergabeverfahren[]> {
       textHtml: (r.content?.rendered ?? r.excerpt?.rendered ?? '').trim(),
     })).filter((v) => v.titel);
   } catch (err) {
-    console.warn('[verband] Vergabeverfahren nicht abrufbar:', err);
-    return [];
+    throw new Error(`[verband] Vergabeverfahren nicht abrufbar: ${(err as Error).message}`);
   } finally {
     clearTimeout(wecker);
   }

@@ -129,10 +129,7 @@ export async function fetchWordPressNews(): Promise<NewsItem[]> {
 
     // WP liefert 400 (rest_post_invalid_page_number), wenn die Seite über das Ende hinausgeht
     if (res.status === 400 && page > 1) break;
-    if (!res.ok) {
-      if (page === 1) throw new Error(`WP REST ${res.status} ${res.statusText} (${url.pathname})`);
-      break;
-    }
+    if (!res.ok) throw new Error(`WP REST ${res.status} ${res.statusText} (${url.pathname})`);
 
     const batch = (await res.json()) as WPPost[];
     all.push(...batch);

@@ -35,7 +35,9 @@ final class VW_Melder_REST_Submit {
 
         $ip      = VW_Melder_Helpers::client_ip();
         $ip_hash = VW_Melder_Helpers::hash_ip( $ip );
-        $rate_k  = 'vw_melder_rl_' . $ip_hash;
+        // IPv6: ein Anschluss hat ein ganzes /64-Netz, also je Netz zählen statt je Adresse.
+        $bin     = (string) @inet_pton( $ip );
+        $rate_k  = 'vw_melder_rl_' . ( strlen( $bin ) === 16 ? VW_Melder_Helpers::hash_ip( bin2hex( substr( $bin, 0, 8 ) ) ) : $ip_hash );
         $count   = (int) get_transient( $rate_k );
         if ( $count >= self::RATE_LIMIT ) {
             return new WP_Error( 'vw_melder_rate_limit', 'Zu viele Meldungen. Bitte versuchen Sie es später erneut.', [ 'status' => 429 ] );
@@ -123,13 +125,26 @@ final class VW_Melder_REST_Submit {
         return new WP_REST_Response( [ 'ok' => true, 'id' => $post_id ], 201 );
     }
 
-    /** Original neu speichern: entfernt GPS, Gerät und Aufnahmezeit, falls der Browser nicht verkleinern konnte. */
+    /**
+     * GPS, Gerät und Aufnahmezeit entfernen, falls der Browser das Bild nicht verkleinern konnte.
+     * Betrifft die Hauptdatei und das unveränderte Original daneben (WordPress behält es bei
+     * großen Bildern als Datei ohne „-scaled“); die Zwischengrößen ohne Metadaten erzeugt WordPress selbst.
+     * shortcut: das Original verliert auch die Drehung aus EXIF; angezeigt wird nur die gedrehte Kopie.
+     */
     private static function strip_metadata( int $att_id ): void {
-        $file   = get_attached_file( $att_id );
-        $editor = $file ? wp_get_image_editor( $file ) : null;
-        if ( $editor && ! is_wp_error( $editor ) ) {
-            $editor->resize( 2560, 2560, false );
-            $editor->save( $file );
+        if ( ! class_exists( 'Imagick' ) ) {
+            return;
+        }
+        $dateien = array_unique( array_filter( [ get_attached_file( $att_id ), wp_get_original_image_path( $att_id ) ] ) );
+        foreach ( $dateien as $datei ) {
+            try {
+                $im = new Imagick( $datei );
+                $im->stripImage();
+                $im->writeImage( $datei );
+                $im->clear();
+            } catch ( Exception $e ) {
+                error_log( '[vw-melder] Metadaten nicht entfernt: ' . $e->getMessage() );
+            }
         }
     }
 

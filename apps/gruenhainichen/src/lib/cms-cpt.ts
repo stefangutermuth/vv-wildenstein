@@ -550,38 +550,6 @@ export async function getAmtsblaetter(): Promise<AmtsblattItem[]> {
 }
 
 /* ============================================================
- * Generischer Detail-Loader: einzelner Post per Slug + CPT
- * ============================================================ */
-
-export interface CPTDetail extends WPCPTBase {
-  decodedTitle: string;
-  image?: string;
-  ortsteil?: Ortsteil;
-}
-
-export async function getCPTBySlug(endpoint: string, slug: string): Promise<CPTDetail | null> {
-  const list = await fetchJson<WPCPTBase>(endpoint, { slug });
-  const p = list[0];
-  if (!p) return null;
-  return {
-    ...p,
-    decodedTitle: decodeEntities(p.title.rendered),
-    image: pickImage(p),
-    ortsteil: pickOrtsteil(termSlugs(p, 'gemeindeteil')),
-  };
-}
-
-/* ============================================================
- * Standard-Post per Slug (für News-Detail)
- * ============================================================ */
-
-interface WPPost extends WPCPTBase {}
-
-export async function getPostBySlug(slug: string): Promise<CPTDetail | null> {
-  return getCPTBySlug('posts', slug);
-}
-
-/* ============================================================
  * Räume (vvw_room aus dem VVW-Roombooking-Plugin)
  * Nur die drei Grünhainichen-Ortsteile (Municipality-Taxonomie).
  * ============================================================ */

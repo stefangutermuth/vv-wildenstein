@@ -209,13 +209,14 @@ function vv_deploy_trigger( $reason ) {
 
 	$code = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
 	if ( 204 === $code ) {
-		delete_site_option( 'vv_deploy_fehler' );
+		delete_site_transient( 'vv_deploy_fehler' );
 		return;
 	}
 	$grund = is_wp_error( $response ) ? $response->get_error_message() : 'GitHub-Antwort ' . $code;
 	error_log( '[vv-deploy] Fehler: ' . $grund . ' ' . ( is_wp_error( $response ) ? '' : wp_remote_retrieve_body( $response ) ) );
 	// Sichtbar machen (Statusleiste) und Drossel lösen, damit das nächste Speichern es erneut versucht.
 	// Häufigste Ursache: abgelaufener GitHub-Token (VV_DEPLOY_GH_TOKEN in wp-config.php).
-	update_site_option( 'vv_deploy_fehler', wp_date( 'd.m.Y H:i' ) . ', ' . $grund );
+	// Ein Tag reicht: bis dahin hat der Morgenlauf ohnehin alles neu gebaut.
+	set_site_transient( 'vv_deploy_fehler', wp_date( 'd.m.Y H:i' ) . ', ' . $grund, DAY_IN_SECONDS );
 	delete_site_transient( 'vv_deploy_pending' );
 }
