@@ -57,7 +57,6 @@ jobs:
 
       - name: Astro bauen (Inhalte aus cms.vv-wildenstein.com, indexierbar)
         run: npm run build:verband
-        env:
 
       - name: Hochladen nach vv-wildenstein-frontend/
         uses: ./.github/actions/hochladen
