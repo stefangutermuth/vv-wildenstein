@@ -26,6 +26,8 @@ export interface NewsItem {
   ortsteil?: Ortsteil | 'alle';
   image?: string;
   excerpt: string;
+  /** Volltext (HTML) aus WordPress; fehlt bei lokalen Einträgen. */
+  contentHtml?: string;
   featured: boolean;
   href: string;
   // Sperrungs-spezifische Felder (optional)
@@ -120,6 +122,3 @@ function sortByDateDesc(items: NewsItem[]): NewsItem[] {
   return [...items].sort((a, b) => b.date.valueOf() - a.date.valueOf());
 }
 
-export function getCmsSource(): 'local' | 'wordpress' {
-  return SOURCE === 'wordpress' ? 'wordpress' : 'local';
-}

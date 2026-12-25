@@ -146,6 +146,7 @@ const currentStep = steps.findIndex((s) => s.slug === status);
   </script>
 
   <script>
+    import { formatDate } from '~/lib/melder';
     /**
      * Live-Aktualisierung: Status + Updates direkt aus der REST-API nachladen.
      * Der statische Build bleibt als Fallback (No-JS/Offline) — aber Antworten
@@ -162,12 +163,6 @@ const currentStep = steps.findIndex((s) => s.slug === status);
       public_notes: LiveNote[];
     }
 
-    const fmtDate = (iso: string): string => {
-      const d = new Date(iso);
-      return isNaN(d.getTime())
-        ? ''
-        : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    };
 
     const rootEl = document.querySelector<HTMLElement>('[data-meldung-id]');
 
@@ -209,7 +204,7 @@ const currentStep = steps.findIndex((s) => s.slug === status);
       body.textContent = '';
       const sub = document.createElement('p');
       sub.className = 'panel__sub';
-      sub.textContent = `Letztes Update am ${fmtDate(m.public_notes[0]?.date ?? '')}`;
+      sub.textContent = `Letztes Update am ${formatDate(m.public_notes[0]?.date ?? '')}`;
       body.append(sub);
       for (const note of m.public_notes) {
         const art = document.createElement('article');
@@ -218,7 +213,7 @@ const currentStep = steps.findIndex((s) => s.slug === status);
           const t = document.createElement('time');
           t.className = 'update__date';
           t.dateTime = note.date;
-          t.textContent = fmtDate(note.date);
+          t.textContent = formatDate(note.date);
           art.append(t);
         }
         const p = document.createElement('p');

@@ -1908,8 +1908,7 @@ async function ladeCptPages(): Promise<WPPageItem[]> {
   const downloadKarte = await ensureDownloadKarte();
   const eventSlugs = await ensureEventSlugs();
   for (const src of CPT_SOURCES) {
-    // Bis zu 2 Seiten à 100 — deckt alle aktuellen Bestände (max 60)
-    for (let pageNo = 1; pageNo <= 2; pageNo++) {
+    for (let pageNo = 1; pageNo <= 25; pageNo++) {
       const url = new URL(`${WP_BASE}/${src.restBase}`);
       url.searchParams.set('per_page', '100');
       url.searchParams.set('page', String(pageNo));
@@ -2062,14 +2061,9 @@ async function fetchCptTiles(
   /** Taxonomie, deren Begriffe mitgelesen werden (Tourismus-Filter, Branchenliste) */
   taxonomie?: string,
 ): Promise<HubTile[]> {
-  const url = new URL(`${WP_BASE}/${restBase}`);
-  url.searchParams.set('per_page', '100');
-  url.searchParams.set('_embed', taxonomie ? 'wp:featuredmedia,wp:term' : 'wp:featuredmedia');
-  const res = await fetch(url.toString(), {
-    headers: { Accept: 'application/json', ...buildAuthHeader() },
+  const raw = await fetchAllPages<WPCptEmbed & { vv_kontakt?: VvKontakt }>(restBase, {
+    _embed: taxonomie ? 'wp:featuredmedia,wp:term' : 'wp:featuredmedia',
   });
-  if (!res.ok) return [];
-  const raw = (await res.json()) as Array<WPCptEmbed & { vv_kontakt?: VvKontakt }>;
   const tiles = raw.map((item) => {
     const begriffe = taxonomie
       ? (item._embedded?.['wp:term'] ?? []).flat().filter((t) => t.taxonomy === taxonomie)
@@ -2183,23 +2177,12 @@ export interface VvStelle {
 export async function fetchWordPressStellen(
   website: 'verband' | 'gruenhainichen' | 'boernichen' = 'verband',
 ): Promise<VvStelle[]> {
-  const url = new URL(`${WP_BASE}/stellenanzeigen`);
-  url.searchParams.set('per_page', '100');
-  url.searchParams.set('_embed', 'wp:featuredmedia');
-  let res: Response;
-  try {
-    res = await fetch(url.toString(), {
-      headers: { Accept: 'application/json', ...buildAuthHeader() },
-    });
-  } catch {
-    return [];
-  }
-  if (!res.ok) return [];
-
-  const heute = new Date().toISOString().slice(0, 10);
-  const raw = (await res.json()) as Array<
-    WPPageRaw & WPCptEmbed & { vvw_stelle?: Record<string, unknown> }
-  >;
+  // Wirft bei Fehler: lieber Bau abbrechen als „keine Stellen“ veröffentlichen.
+  const raw = await fetchAllPages<WPPageRaw & WPCptEmbed & { vvw_stelle?: Record<string, unknown> }>(
+    'stellenanzeigen',
+    { _embed: 'wp:featuredmedia' },
+  );
+  const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
 
   return raw
     .map((p) => {

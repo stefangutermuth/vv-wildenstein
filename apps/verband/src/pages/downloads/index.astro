@@ -20,13 +20,10 @@ const VVW_BASE =
 interface Datei { id: number; titel: string; url: string; seite: string; typ: string }
 interface Gruppe { titel: string; dateien: Datei[] }
 
-let gruppen: Gruppe[] = [];
-try {
-  const res = await fetch(`${VVW_BASE}/downloads-alle`, { headers: { Accept: 'application/json' } });
-  if (res.ok) gruppen = ((await res.json()) as { gruppen: Gruppe[] }).gruppen ?? [];
-} catch {
-  /* Endpoint nicht erreichbar → Seite bleibt baubar */
-}
+// Ohne Fehlerfang: eine leere Formularseite soll nie live gehen.
+const res = await fetch(`${VVW_BASE}/downloads-alle`, { headers: { Accept: 'application/json' } });
+if (!res.ok) throw new Error(`downloads-alle ${res.status} ${res.statusText}`);
+const gruppen: Gruppe[] = ((await res.json()) as { gruppen: Gruppe[] }).gruppen ?? [];
 
 // Amtsblatt-Ausgaben (Jahrgangs-Gruppen + „Amtsblatt") gehören auf /amtsblatt
 const istAmtsblatt = (t: string) => /^\d{4}$/.test(t) || /^amtsblatt$/i.test(t);

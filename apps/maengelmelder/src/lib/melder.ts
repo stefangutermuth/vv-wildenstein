@@ -127,7 +127,12 @@ export function formatDate(iso: string): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return d.toLocaleDateString('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'Europe/Berlin',
+  });
 }
 
 /** HTML-Escaping (Text + Attribute) — Daten stammen aus dem Backend, aber sicher ist sicher. */

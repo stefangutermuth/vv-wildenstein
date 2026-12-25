@@ -101,7 +101,3 @@ export function telefonTeile(roh: string): TelTeil[] {
   return teile;
 }
 
-/** Enthält das Feld mindestens eine wählbare Nummer? */
-export function hatTelefonnummer(roh?: string): boolean {
-  return Boolean(roh && telefonTeile(roh).some((t) => t.href));
-}

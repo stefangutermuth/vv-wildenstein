@@ -162,6 +162,7 @@ function mapWPPostToNewsItem(p: WPPost): NewsItem | null {
     ortsteil,
     image,
     excerpt,
+    contentHtml: p.content?.rendered ?? '',
     featured: p.sticky ?? false,
     href: `/neuigkeiten/${decodedSlug}`,
   };
@@ -422,12 +423,12 @@ export async function getStellen(website: string = 'gruenhainichen'): Promise<Gr
   try {
     res = await fetchWithTimeout(url.toString(), { headers: { Accept: 'application/json' } });
   } catch (err) {
-    console.warn('[cms] Stellenanzeigen nicht erreichbar:', (err as Error).message);
-    return [];
+    // Bau abbrechen statt „keine Stellen“ zu veröffentlichen.
+    throw new Error(`Stellenanzeigen nicht erreichbar: ${(err as Error).message}`);
   }
-  if (!res.ok) return [];
+  if (!res.ok) throw new Error(`Stellenanzeigen ${res.status} ${res.statusText}`);
 
-  const heute = new Date().toISOString().slice(0, 10);
+  const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
   const raw = (await res.json()) as Array<any>;
 
   return raw

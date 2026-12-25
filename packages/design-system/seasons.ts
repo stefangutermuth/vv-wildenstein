@@ -20,6 +20,3 @@ export function getCurrentSeason(date: Date = new Date()): Season {
   return 'autumn';
 }
 
-export function isAdventOrWinter(season: Season): boolean {
-  return season === 'advent' || season === 'winter';
-}

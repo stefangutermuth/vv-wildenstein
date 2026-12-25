@@ -241,6 +241,3 @@ export async function getTourismus(): Promise<TourismusItem[]> {
   return SOURCE === 'wordpress' ? fetchTourismus() : [];
 }
 
-export function getCmsSource(): 'local' | 'wordpress' {
-  return SOURCE === 'wordpress' ? 'wordpress' : 'local';
-}

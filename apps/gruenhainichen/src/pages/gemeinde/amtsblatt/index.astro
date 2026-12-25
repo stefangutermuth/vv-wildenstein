@@ -51,7 +51,7 @@ const fmtFull  = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: 'long
                   </span>
                   <div class="grh-amtsblatt__meta">
                     <h3>{a.title}</h3>
-                    <time datetime={a.date.toISOString().slice(0, 10)}>
+                    <time datetime={a.date.toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' })}>
                       Erschienen am {fmtFull.format(a.date)}
                     </time>
                   </div>
