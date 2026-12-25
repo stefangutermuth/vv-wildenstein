@@ -42,7 +42,7 @@ jobs:
           quelle: wp-plugin/mu-plugins/
           ziel: vv-wildenstein.com/wp-content/mu-plugins/
           rsync-optionen: >-
-            --delete --exclude='vv-rest-cors.php' --exclude='vv-rest-downloads.php' --exclude='vv-rest-freibad.php' --exclude='vv-rest-hinweise.php' --exclude='wuw-*.php' --exclude='*.bak-*'
+            --delete-after --exclude='vv-rest-cors.php' --exclude='vv-rest-downloads.php' --exclude='vv-rest-freibad.php' --exclude='vv-rest-hinweise.php' --exclude='wuw-*.php' --exclude='*.bak-*'
           ssh-key: ${{ secrets.ALLINKL_SSH_KEY }}
           known-hosts: ${{ secrets.ALLINKL_KNOWN_HOSTS }}
           ssh-user: ${{ secrets.ALLINKL_SSH_USER }}

@@ -39,10 +39,12 @@ final class VW_Melder_REST_Submit {
      * Ein Transient wird erst gelesen und dann geschrieben: 20 parallele Anfragen
      * lasen alle 0 und kamen durch. Ein Schlüssel je Stunde, alte werden mitgelöscht.
      */
+    // shortcut: ein Zähler je voller Stunde, an der Grenze sind kurz 10 statt 5 möglich; reicht gegen Fluten.
     private static function zaehle( string $key ): int {
         global $wpdb;
         $stunde = (int) floor( time() / self::RATE_WINDOW );
         $name   = $key . '_' . $stunde;
+        self::$zaehler = $name;
         $wpdb->query( $wpdb->prepare(
             "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '1', 'no')
              ON DUPLICATE KEY UPDATE option_value = option_value + 1",
@@ -56,8 +58,26 @@ final class VW_Melder_REST_Submit {
         return (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
     }
 
+    private static string $zaehler = '';
+
     /** @return WP_REST_Response|WP_Error */
     public static function handle( WP_REST_Request $req ) {
+        self::$zaehler = '';
+        $antwort = self::verarbeite( $req );
+        $status  = is_wp_error( $antwort ) ? (int) ( $antwort->get_error_data()['status'] ?? 400 ) : $antwort->get_status();
+        // Abgelehnte Versuche (Foto zu groß, Titel fehlt …) geben ihren Platz zurück, sonst sperrt man Bürger aus.
+        if ( $status >= 400 && $status !== 429 && self::$zaehler !== '' ) {
+            global $wpdb;
+            $wpdb->query( $wpdb->prepare(
+                "UPDATE {$wpdb->options} SET option_value = GREATEST( CAST( option_value AS SIGNED ) - 1, 0 ) WHERE option_name = %s",
+                self::$zaehler
+            ) );
+        }
+        return $antwort;
+    }
+
+    /** @return WP_REST_Response|WP_Error */
+    private static function verarbeite( WP_REST_Request $req ) {
         // Honeypot: echte Nutzer lassen das Feld leer.
         if ( (string) $req->get_param( 'website' ) !== '' ) {
             // Bot: vorgeben, dass alles ok ist, aber nichts anlegen.
@@ -148,7 +168,6 @@ final class VW_Melder_REST_Submit {
             self::strip_metadata( (int) $att_id );
         }
 
-        // Erst nach Erfolg zählen: ein abgelehntes Foto sperrt den Bürger nicht aus.
         self::notify_admin( $post_id, $title, $r_name, $r_email );
 
         return new WP_REST_Response( [ 'ok' => true, 'id' => $post_id ], 201 );

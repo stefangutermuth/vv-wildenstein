@@ -26,6 +26,12 @@ jobs:
           URL: ${{ github.event.workflow_run.html_url }}
           ANLASS: ${{ github.event.workflow_run.event }}
         run: |
-          gh issue create --repo "$GITHUB_REPOSITORY" \
-            --title "Deploy fehlgeschlagen: $NAME" \
-            --body "Anlass: $ANLASS. Lauf: $URL"
+          titel="Deploy fehlgeschlagen: $NAME"
+          # Schon ein offenes Issue für diesen Workflow? Dann nur kommentieren (Serverausfall = ein Issue, nicht fünfzig).
+          nr=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$titel\" in:title" --json number,title \
+            -q "map(select(.title == \"$titel\")) | .[0].number // empty")
+          if [ -n "$nr" ]; then
+            gh issue comment "$nr" --repo "$GITHUB_REPOSITORY" --body "Erneut fehlgeschlagen. Anlass: $ANLASS. Lauf: $URL"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$titel" --body "Anlass: $ANLASS. Lauf: $URL"
+          fi

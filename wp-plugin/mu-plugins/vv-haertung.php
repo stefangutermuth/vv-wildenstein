@@ -60,6 +60,9 @@ function vv_login_bremse_key(): string {
 }
 add_action( 'wp_login_failed', static function () {
 	$k = vv_login_bremse_key();
+	if ( (int) get_transient( $k ) >= 5 ) {
+		return; // schon gesperrt: Sperre nicht bei jedem weiteren Versuch verlängern
+	}
 	set_transient( $k, (int) get_transient( $k ) + 1, 15 * MINUTE_IN_SECONDS );
 } );
 add_filter( 'authenticate', static function ( $user ) {

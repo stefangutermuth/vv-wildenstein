@@ -175,11 +175,12 @@ foreach ( array( 'created_term', 'edited_term', 'delete_term' ) as $vv_hook ) {
  * Auch vom Mängelmelder-Plugin genutzt.
  */
 function vv_deploy_actions_dispatch( array $dateien, bool $blocking = true ): int {
+	$ergebnis = 204;
 	foreach ( $dateien as $datei ) {
 		$r = wp_remote_post(
 			'https://api.github.com/repos/' . VV_DEPLOY_REPO . '/actions/workflows/' . $datei . '/dispatches',
 			array(
-				'timeout'  => 8,
+				'timeout'  => 5,
 				'blocking' => $blocking,
 				'headers'  => array(
 					'Accept'        => 'application/vnd.github+json',
@@ -194,11 +195,11 @@ function vv_deploy_actions_dispatch( array $dateien, bool $blocking = true ): in
 			continue;
 		}
 		$code = is_wp_error( $r ) ? 0 : (int) wp_remote_retrieve_response_code( $r );
-		if ( 204 !== $code ) {
-			return $code;
+		if ( 204 !== $code && 204 === $ergebnis ) {
+			$ergebnis = $code; // trotzdem die übrigen Workflows anstoßen
 		}
 	}
-	return 204;
+	return $ergebnis;
 }
 
 function vv_deploy_actions_token_da(): bool {
