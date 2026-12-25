@@ -58,6 +58,8 @@ jobs:
         with:
           quelle: apps/maengelmelder/dist/
           ziel: melder.vv-wildenstein.com/
+          # 8 feste Seiten + eine je Meldung (25.12.2026: 37). Ein leerer Bau hätte nur die 8.
+          mindestseiten: '15'
           rsync-optionen: >-
             --delete --exclude='.well-known'
           ssh-key: ${{ secrets.ALLINKL_SSH_KEY }}

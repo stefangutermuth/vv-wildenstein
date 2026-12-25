@@ -48,5 +48,9 @@ jobs:
           ssh-user: ${{ secrets.ALLINKL_SSH_USER }}
           ssh-host: ${{ secrets.ALLINKL_SSH_HOST }}
 
-      - name: Erfolg
-        run: echo "mu-Plugins aktualisiert auf vv-wildenstein.com"
+      # php -l findet nur Tippfehler; ein Laufzeitfehler legt das ganze CMS lahm.
+      - name: CMS antwortet noch
+        run: |
+          sleep 5
+          curl -fsS --max-time 30 -o /dev/null https://cms.vv-wildenstein.com/wp-json/vvw/v1/downloads-alle \
+            || { echo "::error::Das CMS antwortet nach dem Upload nicht mehr. Sofort prüfen!"; exit 1; }
