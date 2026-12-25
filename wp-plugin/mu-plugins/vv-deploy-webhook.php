@@ -77,6 +77,7 @@ function vv_deploy_is_relevant_post_type( $post_type ) {
 		'vvw_room',            // Raumvermietung
 		'projekt',             // Projekte: /projekte und /projekte/<slug> (rest_base: projekte)
 		'wpdmpro',             // Downloads (WordPress Download Manager)
+		'freibad_oeffnung',    // Freibad-Status im Verband-Kopf (Bauzeit-Stand)
 	);
 	if ( in_array( $post_type, $relevant, true ) ) {
 		return true;
@@ -206,13 +207,15 @@ function vv_deploy_trigger( $reason ) {
 		)
 	);
 
-	if ( is_wp_error( $response ) ) {
-		error_log( '[vv-deploy] Fehler: ' . $response->get_error_message() );
-	} else {
-		$code = wp_remote_retrieve_response_code( $response );
-		// 204 = OK (kein Inhalt). Alles andere protokollieren.
-		if ( 204 !== (int) $code ) {
-			error_log( '[vv-deploy] GitHub-Antwort ' . $code . ': ' . wp_remote_retrieve_body( $response ) );
-		}
+	$code = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+	if ( 204 === $code ) {
+		delete_site_option( 'vv_deploy_fehler' );
+		return;
 	}
+	$grund = is_wp_error( $response ) ? $response->get_error_message() : 'GitHub-Antwort ' . $code;
+	error_log( '[vv-deploy] Fehler: ' . $grund . ' ' . ( is_wp_error( $response ) ? '' : wp_remote_retrieve_body( $response ) ) );
+	// Sichtbar machen (Statusleiste) und Drossel lösen, damit das nächste Speichern es erneut versucht.
+	// Häufigste Ursache: abgelaufener GitHub-Token (VV_DEPLOY_GH_TOKEN in wp-config.php).
+	update_site_option( 'vv_deploy_fehler', wp_date( 'd.m.Y H:i' ) . ', ' . $grund );
+	delete_site_transient( 'vv_deploy_pending' );
 }

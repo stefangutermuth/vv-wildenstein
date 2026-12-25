@@ -112,6 +112,13 @@ final class VV_Statusleiste {
 			if ( $i['state'] === 'laeuft' ) { $agg = 'laeuft'; $label = 'Wird aktualisiert …'; }
 		}
 
+		// Neubau-Anstoß gescheitert: GitHub kennt dann gar keinen Lauf, die Läufe sähen grün aus.
+		$fehler = get_site_option( 'vv_deploy_fehler' );
+		if ( $fehler && $agg !== 'laeuft' ) {
+			$agg   = 'fehler';
+			$label = 'Neubau nicht angestoßen (' . $fehler . ')';
+		}
+
 		$result = [ 'aggregat' => $agg, 'label' => $label, 'items' => $items ];
 		set_site_transient( self::TRANSIENT, $result, self::TTL );
 		return $result;

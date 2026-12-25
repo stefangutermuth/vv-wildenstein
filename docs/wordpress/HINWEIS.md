@@ -19,7 +19,8 @@ berührt, nach `wp-content/mu-plugins/` auf vv-wildenstein.com.
 umgezogen: er löst jeden Neubau aus, und eine Datei, die das tut, sollte
 sich nicht auf Handarbeit verlassen.
 
-Nur auf dem Server und in keinem der beiden Ordner liegt
-`burst_rest_api_optimizer.php` (fremd, vom Statistik-Plugin).
+`burst_rest_api_optimizer.php` (fremd, vom Statistik-Plugin) liegt seit
+25.12.2026 nicht mehr auf dem Server (per ls geprüft). Kommt es zurück, in
+`deploy-mu-plugins.yml` als `--exclude` eintragen, sonst löscht `--delete` es.
 
 Siehe [STAND-2026-09-11.md](../STAND-2026-09-11.md), Abschnitt 4.

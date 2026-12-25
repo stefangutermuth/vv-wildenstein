@@ -335,9 +335,28 @@ JS;
         if ( isset( $_POST['vw_meldung_status'] ) ) {
             $status = sanitize_key( wp_unslash( $_POST['vw_meldung_status'] ) );
             if ( array_key_exists( $status, VW_Melder_Helpers::STATUS_DEFAULTS ) ) {
+                $vorher = wp_get_post_terms( $post_id, 'vw_meldung_status', [ 'fields' => 'slugs' ] );
                 wp_set_post_terms( $post_id, [ $status ], 'vw_meldung_status', false );
+                if ( ! in_array( $status, (array) $vorher, true ) ) {
+                    self::notify_reporter( $post_id, $status );
+                }
             }
         }
+    }
+
+    /** Melder hat das Häkchen „über den Stand informieren“ gesetzt: kurze Mail bei Statuswechsel. */
+    private static function notify_reporter( int $post_id, string $status ): void {
+        $email = (string) get_post_meta( $post_id, '_vw_meldung_reporter_email', true );
+        if ( ! get_post_meta( $post_id, '_vw_meldung_notify', true ) || ! is_email( $email ) ) {
+            return;
+        }
+        $title    = html_entity_decode( get_the_title( $post_id ), ENT_QUOTES, 'UTF-8' );
+        $label    = VW_Melder_Helpers::STATUS_DEFAULTS[ $status ];
+        $reply_to = VW_Melder_Settings::notify_recipients()[0] ?? get_option( 'admin_email' );
+        $body     = "Guten Tag,\n\nder Stand Ihrer Meldung „{$title}“ hat sich geändert: {$label}.\n\n"
+            . ( get_post_status( $post_id ) === 'publish' ? 'Zur Meldung: https://melder.vv-wildenstein.com/meldung/' . $post_id . '/' . "\n\n" : '' )
+            . "Verwaltungsverband Wildenstein, Mängelmelder\n";
+        wp_mail( $email, 'Ihre Mängelmeldung: ' . $title, $body, [ 'Reply-To: ' . $reply_to ] );
     }
 
     /* ---------- List columns ---------- */

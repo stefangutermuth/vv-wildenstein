@@ -43,13 +43,13 @@ final class VW_Melder_REST_Submit {
 
         $title    = sanitize_text_field( (string) $req->get_param( 'title' ) );
         $anliegen = sanitize_key( (string) $req->get_param( 'anliegen' ) );
-        $desc     = wp_kses_post( (string) $req->get_param( 'description' ) );
+        $desc     = sanitize_textarea_field( (string) $req->get_param( 'description' ) );
         $r_name   = sanitize_text_field( (string) $req->get_param( 'reporter_name' ) );
         $r_email  = sanitize_email( (string) $req->get_param( 'reporter_email' ) );
         $notify   = (string) $req->get_param( 'notify' ) !== '' ? 1 : 0;
         $address  = sanitize_text_field( (string) $req->get_param( 'address' ) );
-        $lat      = (string) $req->get_param( 'lat' );
-        $lng      = (string) $req->get_param( 'lng' );
+        $lat      = str_replace( ',', '.', (string) $req->get_param( 'lat' ) );
+        $lng      = str_replace( ',', '.', (string) $req->get_param( 'lng' ) );
 
         // Pflichtfelder
         if ( $title === '' ) {
@@ -61,8 +61,15 @@ final class VW_Melder_REST_Submit {
         if ( ! is_numeric( $lat ) || ! is_numeric( $lng ) ) {
             return new WP_REST_Response( [ 'ok' => false, 'message' => 'Standort fehlt.' ], 400 );
         }
+        // Grob das Verbandsgebiet; schließt auch INF und 0/0 aus.
+        if ( (float) $lat < 50.0 || (float) $lat > 51.5 || (float) $lng < 12.0 || (float) $lng > 14.5 ) {
+            return new WP_REST_Response( [ 'ok' => false, 'message' => 'Der Standort liegt außerhalb des Verbandsgebiets.' ], 400 );
+        }
 
-        set_transient( $rate_k, $count + 1, self::RATE_WINDOW );
+        $has_photo = ! empty( $_FILES['photo'] ) && ! empty( $_FILES['photo']['name'] );
+        if ( $has_photo && ( (int) $_FILES['photo']['error'] !== UPLOAD_ERR_OK || (int) $_FILES['photo']['size'] > 8 * MB_IN_BYTES ) ) {
+            return new WP_Error( 'vw_melder_photo', 'Das Foto ist zu groß (höchstens 8 MB) oder kam nicht vollständig an. Bitte ein kleineres Bild wählen oder ohne Foto senden.', [ 'status' => 400 ] );
+        }
 
         $post_id = wp_insert_post( [
             'post_type'    => 'vw_meldung',
@@ -75,8 +82,8 @@ final class VW_Melder_REST_Submit {
             return new WP_REST_Response( [ 'ok' => false, 'message' => 'Speichern fehlgeschlagen.' ], 500 );
         }
 
-        update_post_meta( $post_id, '_vw_meldung_lat', (string) (float) str_replace( ',', '.', $lat ) );
-        update_post_meta( $post_id, '_vw_meldung_lng', (string) (float) str_replace( ',', '.', $lng ) );
+        update_post_meta( $post_id, '_vw_meldung_lat', (string) (float) $lat );
+        update_post_meta( $post_id, '_vw_meldung_lng', (string) (float) $lng );
         update_post_meta( $post_id, '_vw_meldung_address', $address );
         update_post_meta( $post_id, '_vw_meldung_reporter_name', $r_name );
         update_post_meta( $post_id, '_vw_meldung_reporter_email', $r_email );
@@ -88,7 +95,7 @@ final class VW_Melder_REST_Submit {
         wp_set_post_terms( $post_id, [ 'neu' ], 'vw_meldung_status', false );
 
         // Foto
-        if ( ! empty( $_FILES['photo'] ) && ! empty( $_FILES['photo']['name'] ) ) {
+        if ( $has_photo ) {
             require_once ABSPATH . 'wp-admin/includes/file.php';
             require_once ABSPATH . 'wp-admin/includes/media.php';
             require_once ABSPATH . 'wp-admin/includes/image.php';
@@ -106,11 +113,24 @@ final class VW_Melder_REST_Submit {
                 return new WP_Error( 'vw_melder_photo', 'Das Foto konnte nicht gespeichert werden. Bitte nutzen Sie ein JPG-, PNG- oder WebP-Bild oder senden Sie die Meldung ohne Foto.', [ 'status' => 400 ] );
             }
             set_post_thumbnail( $post_id, (int) $att_id );
+            self::strip_metadata( (int) $att_id );
         }
 
+        // Erst nach Erfolg zählen: ein abgelehntes Foto sperrt den Bürger nicht aus.
+        set_transient( $rate_k, $count + 1, self::RATE_WINDOW );
         self::notify_admin( $post_id, $title, $r_name, $r_email );
 
         return new WP_REST_Response( [ 'ok' => true, 'id' => $post_id ], 201 );
+    }
+
+    /** Original neu speichern: entfernt GPS, Gerät und Aufnahmezeit, falls der Browser nicht verkleinern konnte. */
+    private static function strip_metadata( int $att_id ): void {
+        $file   = get_attached_file( $att_id );
+        $editor = $file ? wp_get_image_editor( $file ) : null;
+        if ( $editor && ! is_wp_error( $editor ) ) {
+            $editor->resize( 2560, 2560, false );
+            $editor->save( $file );
+        }
     }
 
     private static function notify_admin( int $post_id, string $title, string $name, string $email ): void {
