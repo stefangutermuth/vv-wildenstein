@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import GrhPageHeader from '../../components/global/GrhPageHeader.astro';
 import GrhCardGrid from '../../components/global/GrhCardGrid.astro';
+import GrhButton from '@vv/design-system/GrhButton.astro';
 import { getTourism } from '../../lib/cms-cpt';
 
 const CATEGORIES: Record<string, { label: string; lead: string; matchers: RegExp[] }> = {
@@ -76,7 +77,17 @@ const items = filtered.map((t) => ({
   />
   <section>
     <div class="grh-container">
+      {kategorie === 'wandern' && (
+        <p class="grh-tour-karte">
+          <GrhButton href="/tourismus/wandern/karte-wolken/">Zur Wanderkarte</GrhButton>
+          <span>Alle Rundwege auf dem Luftbild, mit Höhenprofil und GPX.</span>
+        </p>
+      )}
       <GrhCardGrid items={items} empty={`Hier sind aktuell keine Einträge zu „${cat.label}" gepflegt.`} />
     </div>
   </section>
 </BaseLayout>
+
+<style>
+  .grh-tour-karte { display: flex; flex-wrap: wrap; align-items: center; gap: var(--grh-space-4); margin: 0 0 var(--grh-space-7); color: var(--grh-stone-700); }
+</style>

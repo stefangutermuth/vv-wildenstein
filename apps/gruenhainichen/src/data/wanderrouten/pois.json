@@ -103,5 +103,21 @@
   "lat": 50.77057,
   "lon": 13.18435,
   "text": "Parkplatz und Einstieg zum Schachwanderweg und zum Waldlabyrinth."
+ },
+ {
+  "id": "rochhausmuehle",
+  "name": "Rochhausmühle",
+  "art": "muehle",
+  "lat": 50.77575,
+  "lon": 13.15106,
+  "text": "Alte Wassermühle im Flöhatal mit Mühlrad, heute Antikhandel mit Dachbodenmuseum."
+ },
+ {
+  "id": "fuchshoehle",
+  "name": "Fuchshöhle",
+  "art": "kultur",
+  "lat": 50.76071,
+  "lon": 13.16823,
+  "text": "Kleine Felshöhle im Wald an der Südschleife, nahe dem Fuchsturm."
  }
 ]

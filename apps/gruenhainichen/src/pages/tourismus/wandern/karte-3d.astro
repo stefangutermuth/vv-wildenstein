@@ -16,13 +16,14 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import GrhIcon from '../../../components/primitives/GrhIcon.astro';
 import schachwanderweg from '../../../data/wanderrouten/schachwanderweg.json';
 import bambiniwanderweg from '../../../data/wanderrouten/bambiniwanderweg.json';
+import nordschleife from '../../../data/wanderrouten/nordschleife.json';
 import suedschleife from '../../../data/wanderrouten/suedschleife.json';
 import waldkirchen from '../../../data/wanderrouten/waldkirchen.json';
 import muehlentour from '../../../data/wanderrouten/muehlentour.json';
 import pois from '../../../data/wanderrouten/pois.json';
 import orte from '../../../data/wanderrouten/orte.json';
 
-const routen = [schachwanderweg, bambiniwanderweg, muehlentour, suedschleife, waldkirchen];
+const routen = [schachwanderweg, bambiniwanderweg, muehlentour, nordschleife, suedschleife, waldkirchen];
 const kartenDaten = {
   routen: routen.map((r) => ({ id: r.id, name: r.name, farbe: r.farbe, coords: r.coords, elev: r.elev, km: r.km, aufstieg: r.aufstieg, minHoehe: r.minHoehe, maxHoehe: r.maxHoehe })),
   pois,
