@@ -14,8 +14,6 @@ Datenschemas in Astro-Content-Collections (`src/content/config.ts`) sind so gesc
 | `excerpt`      | textarea      | ja      | Kurztext (max. 240 Zeichen) — wird in der Card angezeigt                |
 | `featured`     | true_false    | nein    | Hervorhebung                                                            |
 
-**Beispiel** in `src/content/news/sperrung-chemnitzer-strasse.md`.
-
 ## Custom Post Type `grh_event`
 
 | Field         | Typ        | Pflicht | Beschreibung                                                          |

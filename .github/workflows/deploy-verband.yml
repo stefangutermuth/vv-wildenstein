@@ -24,6 +24,9 @@ on:
     branches: [main]
     paths:
       - 'apps/verband/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/deploy-verband.yml'
   schedule:
     - cron: '47 2 * * *' # täglich 02:47 UTC (Versatz zu den anderen Jobs, keine volle Stunde)
@@ -54,6 +57,9 @@ jobs:
 
       - name: Abhängigkeiten installieren
         run: npm ci
+
+      - name: Termin-Logik testen
+        run: npm test
 
       - name: Astro bauen (Inhalte aus cms.vv-wildenstein.com, indexierbar)
         run: npm run build:verband

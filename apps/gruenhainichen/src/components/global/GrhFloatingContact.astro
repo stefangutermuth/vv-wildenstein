@@ -5,11 +5,12 @@
  * Verhalten:
  *   - Standardmäßig schwebt der Trigger unten rechts (position: fixed).
  *   - Klick auf den Trigger fächert drei Arms auf: Kontakt · Mängelmelder · Suche.
- *   - Klick auf einen Arm öffnet ein schwebendes Mini-Panel mit Formular,
+ *   - Klick auf einen Arm öffnet ein schwebendes Mini-Panel,
  *     ohne Seitenwechsel.
  *   - Escape oder Klick auf Backdrop schließt alles wieder.
  *   - Bei prefers-reduced-motion entfallen die Animations-Stufen.
  */
+import GrhIcon from '../primitives/GrhIcon.astro';
 ---
 <div class="grh-fab" data-grh-fab data-state="closed">
   <!-- Backdrop für offene Panels (klickbar, schließt das Panel) -->
@@ -28,46 +29,19 @@
         </svg>
       </button>
     </header>
-    <form class="grh-fab__form" data-grh-fab-form>
-      <label class="grh-fab__field">
-        <span>An welche Stelle?</span>
-        <select name="abteilung" required>
-          <option value="">Bitte auswählen…</option>
-          <option value="einwohnermeldeamt">Einwohnermeldeamt</option>
-          <option value="standesamt">Standesamt</option>
-          <option value="bauamt">Bauamt</option>
-          <option value="tourismus">Tourismus & Kultur</option>
-          <option value="ordnungsamt">Ordnungsamt</option>
-          <option value="buergermeister">Bürgermeister</option>
-          <option value="sonstige">Sonstige Anfrage</option>
-        </select>
-      </label>
-
-      <label class="grh-fab__field">
-        <span>Ihr Anliegen</span>
-        <textarea name="nachricht" rows="4" required placeholder="Beschreiben Sie kurz, worum es geht…"></textarea>
-      </label>
-
-      <label class="grh-fab__field">
-        <span>Ihr Name</span>
-        <input type="text" name="name" required autocomplete="name" />
-      </label>
-      <label class="grh-fab__field">
-        <span>E-Mail</span>
-        <input type="email" name="email" required autocomplete="email" />
-      </label>
-
-      <p class="grh-fab__notice">
-        Ihre Daten werden vertraulich behandelt und nur zur Beantwortung Ihrer Anfrage verwendet.
-      </p>
-
-      <button type="submit" class="grh-fab__submit">
-        Anfrage senden
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="4" y1="12" x2="20" y2="12" /><polyline points="14 6 20 12 14 18" />
-        </svg>
-      </button>
-    </form>
+    <p class="grh-fab__lead">
+      Rufen Sie uns an oder schreiben Sie uns eine E-Mail.
+    </p>
+    <div class="grh-fab__kontakt">
+      <a href="tel:+4937294170-0"><GrhIcon name="phone" size={16} /> 037294 / 170-0</a>
+      <a href="mailto:info@wildenstein.ws"><GrhIcon name="mail" size={16} /> info@wildenstein.ws</a>
+    </div>
+    <a class="grh-fab__cta" href="/gemeinde/verwaltung">
+      Zur Verwaltung
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" y1="12" x2="20" y2="12" /><polyline points="14 6 20 12 14 18" />
+      </svg>
+    </a>
   </section>
 
   <!-- Suche-Panel -->
@@ -475,102 +449,24 @@
     color: var(--grh-candle-500);
   }
 
-  /* === Form-Felder ================================================== */
-  .grh-fab__form {
+  /* === Kontakt-Panel ================================================ */
+  .grh-fab__kontakt {
     display: flex;
     flex-direction: column;
-    gap: var(--grh-space-3);
+    margin-bottom: var(--grh-space-4);
   }
-  .grh-fab__row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--grh-space-3);
-  }
-  @media (max-width: 540px) {
-    .grh-fab__row { grid-template-columns: 1fr; }
-  }
-  .grh-fab__field {
+  .grh-fab__kontakt a {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 12px;
-    color: var(--grh-stone-700);
-  }
-  .grh-fab__field > span {
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    font-weight: 700;
-    font-size: 12px;
-    color: var(--grh-moss-600);
-  }
-  .grh-fab__field input,
-  .grh-fab__field select,
-  .grh-fab__field textarea {
-    font-family: inherit;
-    font-size: 14px;
-    padding: 10px 12px;
-    border: 1px solid var(--grh-line);
-    border-radius: var(--grh-radius-sm, 6px);
-    background: var(--grh-paper-100);
-    color: var(--grh-forest-900);
-    line-height: 1.4;
-    transition: border-color var(--grh-dur-fast), background var(--grh-dur-fast);
-  }
-  .grh-fab__field input:focus,
-  .grh-fab__field select:focus,
-  .grh-fab__field textarea:focus {
-    outline: none;
-    border-color: var(--grh-candle-500);
-    background: var(--grh-cream-50);
-  }
-  .grh-fab__field textarea { resize: vertical; min-height: 80px; }
-
-  .grh-fab__notice {
-    font-size: 12px;
-    line-height: 1.45;
-    color: var(--grh-stone-400);
-    margin: 0;
-  }
-  .grh-fab__submit {
-    display: inline-flex;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 4px;
-    padding: 12px 18px;
-    background: var(--grh-forest-900);
-    color: var(--grh-candle-500);
-    border: 1px solid var(--grh-candle-500);
-    border-radius: var(--grh-radius-pill);
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.165em;
+    gap: 10px;
+    min-height: 44px;
+    border-bottom: 1px solid var(--grh-line);
+    color: var(--grh-forest-900);
     font-weight: 700;
-    cursor: pointer;
-    /* Goldener Schein, damit der Button auch auf grünem Hintergrund auffällt */
-    box-shadow:
-      0 0 0 1px rgba(232, 182, 88, 0.18),
-      0 0 18px rgba(232, 182, 88, 0.35),
-      0 0 36px rgba(232, 182, 88, 0.18),
-      0 8px 20px -8px rgba(26, 61, 39, 0.45);
-    transition:
-      background var(--grh-dur-fast),
-      box-shadow var(--grh-dur-base),
-      transform var(--grh-dur-fast),
-      gap var(--grh-dur-base);
-    animation: grh-fab-submit-glow 3.6s ease-in-out infinite;
+    text-decoration: none;
   }
-  .grh-fab__submit:hover {
-    background: var(--grh-forest-800);
-    gap: 12px;
-    transform: translateY(-1px);
-    box-shadow:
-      0 0 0 1px rgba(232, 182, 88, 0.6),
-      0 0 28px rgba(232, 182, 88, 0.55),
-      0 0 50px rgba(232, 182, 88, 0.3),
-      0 12px 24px -8px rgba(26, 61, 39, 0.55);
-    animation: none;
-  }
+  .grh-fab__kontakt a:hover { text-decoration: underline; }
+
   @keyframes grh-fab-submit-glow {
     0%, 100% {
       box-shadow:
@@ -586,9 +482,6 @@
         0 0 48px rgba(232, 182, 88, 0.28),
         0 8px 20px -8px rgba(26, 61, 39, 0.45);
     }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .grh-fab__submit { animation: none; }
   }
 
   /* === Suche ======================================================== */
@@ -667,6 +560,9 @@
       0 12px 24px -8px rgba(26, 61, 39, 0.55);
     animation: none;
   }
+  @media (prefers-reduced-motion: reduce) {
+    .grh-fab__cta { animation: none; }
+  }
   .grh-fab__hint {
     font-size: 12px;
     line-height: 1.5;
@@ -733,23 +629,5 @@
     if (suche && liste) {
       initSuche({ input: suche, liste, hinweis: fab.querySelector<HTMLElement>('[data-grh-fab-search-hint]'), prefix: 'grh-fab-treffer' });
     }
-
-    /* Form-Submit: vorerst nur Demo-Feedback */
-    const form = fab.querySelector<HTMLFormElement>('[data-grh-fab-form]');
-    form?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const btn = form.querySelector<HTMLButtonElement>('.grh-fab__submit');
-      if (btn) {
-        const original = btn.textContent;
-        btn.textContent = 'Vielen Dank, wir melden uns!';
-        btn.disabled = true;
-        setTimeout(() => {
-          btn.textContent = original;
-          btn.disabled = false;
-          closeAll();
-          form.reset();
-        }, 2000);
-      }
-    });
   })();
 </script>

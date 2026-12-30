@@ -1,4 +1,5 @@
 ---
+import { terminEnde } from '@vv/design-system/termin.mjs';
 import GrhIcon from '../primitives/GrhIcon.astro';
 import { kleineBilder } from '../../lib/bild';
 
@@ -67,11 +68,7 @@ const enriched = events.map((e) => ({
 }));
 const hintergrund = (b?: { winzig?: string }) => (b?.winzig ? `--evs-img: url('${b.winzig}')` : undefined);
 /* Ende in ms für das Ausblenden im Browser: Die Seite wird nur einmal am Tag gebaut. */
-const ende = (e: Event) => {
-  const d = new Date(e.endsAt ?? e.endDate ?? e.startDate);
-  if (e.allDay || !(e.endsAt ?? e.endDate)) d.setHours(23, 59, 59, 999);
-  return d.valueOf();
-};
+const ende = terminEnde;
 const single = enriched.filter((e) => !e.endDate);
 const multi  = enriched.filter((e) => !!e.endDate);
 

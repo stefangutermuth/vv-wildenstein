@@ -1,4 +1,5 @@
 ---
+import { terminEnde } from '@vv/design-system/termin.mjs';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import GrhPageHeader from '../../components/global/GrhPageHeader.astro';
 import { getEvents } from '../../lib/cms';
@@ -53,15 +54,13 @@ const plakate = await kleineBilder(events.filter(kommend).map((e) => e.image));
 
 const enriched: Enriched[] = events.map((e) => {
   const isPast = (e.endDate ?? e.startDate).valueOf() < startOfToday.valueOf();
-  const endeD = new Date(e.endsAt ?? e.endDate ?? e.startDate);
-  if (e.allDay || !(e.endsAt ?? e.endDate)) endeD.setHours(23, 59, 59, 999);
   const y = e.startDate.getFullYear();
   const m = String(e.startDate.getMonth() + 1).padStart(2, '0');
   const d = String(e.startDate.getDate()).padStart(2, '0');
   return {
     ...e,
     isPast,
-    ende: endeD.valueOf(),
+    ende: terminEnde(e),
     year: String(y),
     monthKey: `${y}-${m}`,
     monthLabel: fmtMonthYear.format(new Date(y, e.startDate.getMonth(), 1)),

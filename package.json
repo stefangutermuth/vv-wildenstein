@@ -18,6 +18,7 @@
     "build:maengelmelder": "npm run build --workspace=@vv/maengelmelder",
     "dev:verband": "npm run dev --workspace=@vv/verband",
     "build:verband": "npm run build --workspace=@vv/verband",
+    "test": "node --test packages/design-system/termin.test.mjs",
     "pruefe:daten": "node scripts/pruefe-doppelte-daten.mjs"
   },
   "engines": {

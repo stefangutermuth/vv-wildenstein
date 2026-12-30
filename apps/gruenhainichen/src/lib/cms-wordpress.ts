@@ -12,6 +12,7 @@
  * Default ist die Live-Installation.
  */
 
+import { gueltigesEnde, terminEnde } from '@vv/design-system/termin.mjs';
 import type { NewsItem, NewsCategory, Ortsteil, EventItem } from './cms';
 import { cachedFetch } from './wp-cache';
 
@@ -117,8 +118,9 @@ export async function fetchWordPressNews(): Promise<NewsItem[]> {
     });
     if (!res.ok) {
       // WP gibt 400 zurück, wenn page > vorhandene Seiten → Schleife beenden.
-      if (page === 1) throw new Error(`WP REST ${res.status} ${res.statusText} (${url.pathname})`);
-      break;
+      // Jeder andere Fehler bricht den Bau ab, sonst fehlten ältere Beiträge still.
+      if (page > 1 && res.status === 400) break;
+      throw new Error(`WP REST ${res.status} ${res.statusText} (${url.pathname})`);
     }
     const batch = (await res.json()) as WPPost[];
     all.push(...batch);
@@ -306,21 +308,11 @@ export async function fetchWordPressEvents(opts: { includePast?: boolean } = {})
   return filtered.sort((a, b) => a.startDate.valueOf() - b.startDate.valueOf());
 }
 
-/** Ganztägige Termine gelten bis zum Ende ihres letzten Tages (WordPress liefert
- *  dann nur das Datum, das als Mitternacht gelesen würde: Der Adventskalender
- *  wäre am 24.12. ab 1 Uhr verschwunden). */
-function terminEnde(e: { startDate: Date; endDate?: Date; endsAt?: Date; allDay?: boolean }): number {
-  const ende = new Date(e.endsAt ?? e.endDate ?? e.startDate);
-  if (e.allDay) ende.setHours(23, 59, 59, 999);
-  return ende.valueOf();
-}
-
 function mapVWEvent(ev: VWEvent): EventItem | null {
   if (!ev.start) return null;
   const startDate = new Date(ev.start);
   if (Number.isNaN(startDate.valueOf())) return null;
-  let endDate = ev.end ? new Date(ev.end) : undefined;
-  if (endDate && Number.isNaN(endDate.valueOf())) endDate = undefined;
+  let endDate = gueltigesEnde(startDate, ev.end);
   const endsAt = endDate;
   // Tagesgenauer Vergleich (lokal): wenn Start- und End-Datum auf den gleichen
   // Kalendertag fallen, ist es kein mehrtägiges Event — endDate weglassen,

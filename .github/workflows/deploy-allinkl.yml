@@ -68,6 +68,9 @@ jobs:
       - name: Abhängigkeiten installieren
         run: npm ci
 
+      - name: Termin-Logik testen
+        run: npm test
+
       - name: WP-Cache aus vorherigem Build wiederherstellen
         id: wpcache
         uses: actions/cache@v4
@@ -113,7 +116,6 @@ jobs:
       - name: Astro bauen (LIVE — Inhalte aus vv-wildenstein.com, indexierbar)
         run: npm run build:gruenhainichen
         env:
-          PUBLIC_CMS_SOURCE: wordpress
           # Kein PUBLIC_STAGING mehr → kein noindex.
           # Die Seite ist seit 16.08.2026 unter www.gruenhainichen.com live
           # und soll von Suchmaschinen gefunden werden.
@@ -167,10 +169,12 @@ jobs:
       - name: Abhängigkeiten installieren
         run: npm ci
 
+      - name: Termin-Logik testen
+        run: npm test
+
       - name: Astro bauen (LIVE — Inhalte aus vv-wildenstein.com, indexierbar)
         run: npm run build:boernichen
         env:
-          PUBLIC_CMS_SOURCE: wordpress
           # Kein PUBLIC_STAGING mehr → kein noindex; Live-Seite wird von Suchmaschinen gefunden.
 
       - name: Hochladen nach boernichen.de/

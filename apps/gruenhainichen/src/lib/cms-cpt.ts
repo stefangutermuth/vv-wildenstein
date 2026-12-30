@@ -849,17 +849,10 @@ async function ladeServicehinweise(): Promise<Servicehinweis[]> {
   try {
     // Ohne Platten-Zwischenspeicher: Ein Hinweis, der eine geänderte
     // Öffnungszeit ankündigt, ist nur solange etwas wert, wie er stimmt.
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
-    let res: Response;
-    try {
-      res = await fetch(`${VVW_API_BASE}/hinweise`, {
-        headers: { Accept: 'application/json' },
-        signal: ctrl.signal,
-      });
-    } finally {
-      clearTimeout(t);
-    }
+    const res = await fetch(`${VVW_API_BASE}/hinweise`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(8_000),
+    });
     if (!res.ok) return [];
     const data = (await res.json()) as { hinweise?: Servicehinweis[] };
     return data.hinweise ?? [];

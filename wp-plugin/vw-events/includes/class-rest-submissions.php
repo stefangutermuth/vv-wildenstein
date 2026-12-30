@@ -72,6 +72,11 @@ final class VW_Events_REST_Submissions {
         if ( $description === '' || mb_strlen( $description ) > 8000 )   $errors['description'] = __( 'Beschreibung ist Pflicht (max. 8000 Zeichen).', 'vw-events' );
         if ( $start === '' || ! strtotime( $start ) )                    $errors['start'] = __( 'Start-Datum ist Pflicht.', 'vw-events' );
         if ( $end !== '' && ! strtotime( $end ) )                        $errors['end'] = __( 'Ungültiges Ende-Datum.', 'vw-events' );
+        // Ganztägig zählt nur der Tag, das Ende steht dort oft auf 00:00.
+        $zeit = static fn( string $v ): string => date( $all_day ? 'Y-m-d' : 'Y-m-d H:i', strtotime( $v ) );
+        if ( empty( $errors['start'] ) && $end !== '' && empty( $errors['end'] ) && $zeit( $end ) < $zeit( $start ) ) {
+            $errors['end'] = __( 'Das Ende liegt vor dem Beginn.', 'vw-events' );
+        }
         if ( $organizer_name === '' )                                    $errors['organizer_name'] = __( 'Veranstalter-Name ist Pflicht.', 'vw-events' );
         if ( ! is_email( $organizer_mail ) )                             $errors['organizer_email'] = __( 'Gültige E-Mail erforderlich.', 'vw-events' );
         if ( $submitter_name === '' )                                    $errors['submitter_name'] = __( 'Bitte Namen angeben.', 'vw-events' );

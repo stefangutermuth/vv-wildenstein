@@ -19,6 +19,8 @@ on:
     branches: [main]
     paths:
       - 'apps/maengelmelder/**'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/deploy-maengelmelder.yml'
   schedule:
     # Sicherheitsnetz: 1× täglich (02:37 UTC; keine volle Stunde, die verschiebt GitHub um Stunden). Der eigentliche

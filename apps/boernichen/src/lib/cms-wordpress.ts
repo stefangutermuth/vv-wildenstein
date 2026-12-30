@@ -12,6 +12,7 @@
  * Default ist die Live-Installation.
  */
 
+import { gueltigesEnde, terminEnde } from '@vv/design-system/termin.mjs';
 import { entschaerfeSlug } from '@vv/design-system/slug.ts';
 import type { NewsItem, NewsCategory, Ortsteil, EventItem, AmtsblattItem, CptEntry, CptKontakt, CptGalleryImage } from './cms';
 
@@ -329,13 +330,7 @@ export async function fetchWordPressEvents(): Promise<EventItem[]> {
   return events
     .map(mapVWEvent)
     .filter((e): e is EventItem => e !== null)
-    .filter((e) => {
-      // Ganztägige Termine gelten bis zum Ende ihres letzten Tages (WordPress liefert
-      // dann nur das Datum, das sonst als Mitternacht gelesen würde).
-      const endRef = new Date(e.endsAt ?? e.endDate ?? e.startDate);
-      if (e.allDay) endRef.setHours(23, 59, 59, 999);
-      return endRef.valueOf() >= now.valueOf();
-    })
+    .filter((e) => terminEnde(e) >= now.valueOf())
     .sort((a, b) => a.startDate.valueOf() - b.startDate.valueOf());
 }
 
@@ -343,8 +338,8 @@ function mapVWEvent(ev: VWEvent): EventItem | null {
   if (!ev.start) return null;
   const startDate = new Date(ev.start);
   if (Number.isNaN(startDate.valueOf())) return null;
-  let endDate = ev.end ? new Date(ev.end) : undefined;
-  const endsAt = endDate && !Number.isNaN(endDate.valueOf()) ? endDate : undefined;
+  let endDate = gueltigesEnde(startDate, ev.end);
+  const endsAt = endDate;
   // Gleicher Kalendertag: kein mehrtägiger Termin (sonst „23.08. – 23.08.").
   if (endDate && endDate.toDateString() === startDate.toDateString()) endDate = undefined;
 
@@ -360,7 +355,7 @@ function mapVWEvent(ev: VWEvent): EventItem | null {
     slug: ev.slug,
     title: decodeEntities(ev.title),
     startDate,
-    endDate: endDate && !Number.isNaN(endDate.valueOf()) ? endDate : undefined,
+    endDate,
     endsAt,
     location,
     ortsteil,

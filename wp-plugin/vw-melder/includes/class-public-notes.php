@@ -130,6 +130,8 @@ final class VW_Melder_Public_Notes {
         if ( isset( $notes[ $idx ] ) ) {
             unset( $notes[ $idx ] );
             update_post_meta( $post_id, self::META, array_values( $notes ) );
+            // Sonst steht der gelöschte Text bis zum Nachtlauf im fertigen HTML.
+            VW_Melder_Deploy_Hook::trigger();
         }
         wp_safe_redirect( add_query_arg( [ 'vwn_msg' => 'deleted' ], get_edit_post_link( $post_id, 'url' ) ) );
         exit;

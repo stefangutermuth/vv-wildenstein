@@ -52,7 +52,12 @@ final class VW_Melder_Deploy_Hook {
     }
 
     public static function token(): string {
-        return trim( (string) ( VW_Melder_Settings::get()['github_token'] ?? '' ) );
+        $eigener = trim( (string) ( VW_Melder_Settings::get()['github_token'] ?? '' ) );
+        if ( $eigener !== '' ) {
+            return $eigener;
+        }
+        // Sonst der Token, mit dem vv-deploy-webhook dasselbe Repo anstößt (wp-config).
+        return defined( 'VV_DEPLOY_GH_TOKEN' ) ? trim( (string) VV_DEPLOY_GH_TOKEN ) : '';
     }
 
     /** Zeitpunkt des letzten automatischen Auslösens (ISO-8601, UTC) oder ''. */

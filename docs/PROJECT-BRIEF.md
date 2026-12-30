@@ -245,7 +245,7 @@ Vollständige Liste mit Begründungen im [Go-Live-Protokoll](GO-LIVE-2026-08-16.
 npm run dev:gruenhainichen
 
 # Lokaler Build (mit Cache)
-PUBLIC_CMS_SOURCE=wordpress npm run build:gruenhainichen
+npm run build:gruenhainichen
 
 # Cache killen (falls Debugging)
 rm -rf apps/gruenhainichen/.wp-cache

@@ -12,6 +12,7 @@
  * zentrale WordPress auf eine eigene Subdomain umzieht). Default = Live.
  */
 
+import { gueltigesEnde, terminEnde } from '@vv/design-system/termin.mjs';
 import type { NewsItem, NewsCategory, EventItem } from './cms';
 import { zerlegeOeffnungszeiten, type Zeitspanne } from './oeffnungszeiten';
 
@@ -2274,15 +2275,6 @@ function ermittleOrt(ev: VWEvent, text: string): string | undefined {
   return undefined;
 }
 
-/** Ganztägige Termine gelten bis zum Ende ihres letzten Tages (WordPress liefert
- *  dann nur das Datum, das als Mitternacht gelesen würde: Der Adventskalender
- *  wäre am 24.12. ab 1 Uhr verschwunden). */
-function terminEnde(e: { startDate: Date; endDate?: Date; allDay?: boolean }): number {
-  const ende = new Date(e.endDate ?? e.startDate);
-  if (e.allDay) ende.setHours(23, 59, 59, 999);
-  return ende.valueOf();
-}
-
 function mapVWEvent(
   ev: VWEvent,
   postSlugs: Set<string>,
@@ -2292,12 +2284,7 @@ function mapVWEvent(
   if (!ev.start) return null;
   const startDate = new Date(ev.start);
   if (Number.isNaN(startDate.valueOf())) return null;
-  const endRoh = ev.end ? new Date(ev.end) : undefined;
-  /* Ein Ende, das nicht nach dem Beginn liegt, ist ein Eingabefehler in
-     WordPress: Der BCV-Fasching am 13.02.2027 stand als „19:00 Uhr bis
-     15:06 Uhr“ da. Dann lieber nur den Beginn zeigen. */
-  const endDate =
-    endRoh && !Number.isNaN(endRoh.valueOf()) && endRoh.valueOf() > startDate.valueOf() ? endRoh : undefined;
+  const endDate = gueltigesEnde(startDate, ev.end);
   const title = ergaenzeOrtsname(decodeEntities(ev.title));
 
   return {

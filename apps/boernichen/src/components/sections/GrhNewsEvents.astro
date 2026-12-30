@@ -1,4 +1,5 @@
 ---
+import { terminEnde } from '@vv/design-system/termin.mjs';
 import GrhIcon from '../primitives/GrhIcon.astro';
 import { displayCategories } from '../../lib/cms';
 
@@ -32,11 +33,7 @@ const newsList = news;
 const [featuredEvent, ...restEvents] = events;
 const eventList = restEvents.slice(0, 4);
 /* Ende in ms: Der Browser entfernt Termine, die seit dem Bau zu Ende gingen. */
-const ende = (e: EventItem) => {
-  const d = new Date(e.endsAt ?? e.endDate ?? e.startDate);
-  if (e.allDay || !(e.endsAt ?? e.endDate)) d.setHours(23, 59, 59, 999);
-  return d.valueOf();
-};
+const ende = terminEnde;
 
 const categoryLabel: Record<string, string> = {
   verwaltung: 'Verwaltung',
