@@ -1,9 +1,10 @@
 ---
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import GrhPageHeader from '../../../components/global/GrhPageHeader.astro';
-import { getAmtsblaetter } from '../../../lib/cms-cpt';
+import { getAmtsblaetter, getAmtsblattInfos } from '../../../lib/cms-cpt';
 
 const all = await getAmtsblaetter();
+const infos = await getAmtsblattInfos();
 
 // Gruppiert nach Jahr
 const byYear = new Map<string, typeof all>();
@@ -90,29 +91,18 @@ const fmtFull  = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: 'long
       <aside class="grh-amtsblatt__info" aria-labelledby="info-title">
         <h2 id="info-title">Wissenswertes</h2>
 
-        {/* Wichtige Downloads direkt oben */}
-        <div class="grh-amtsblatt__pdfs">
-          <a
-            class="grh-amtsblatt__pdf"
-            href="https://vv-wildenstein.com/wp-content/uploads/2022/12/Terminplan-2026_Redaktion_fuer-EXTERN_PDF.pdf"
-            target="_blank"
-            rel="noopener"
-          >
-            <span class="grh-amtsblatt__pdf-tag">PDF</span>
-            <span class="grh-amtsblatt__pdf-name">Terminplan 2026</span>
-            <span class="grh-amtsblatt__pdf-sub">Redaktionsschluss-Daten</span>
-          </a>
-          <a
-            class="grh-amtsblatt__pdf"
-            href="https://vv-wildenstein.com/wp-content/uploads/2025/01/Anzeigenpreise-ab-01.02.2025.pdf"
-            target="_blank"
-            rel="noopener"
-          >
-            <span class="grh-amtsblatt__pdf-tag">PDF</span>
-            <span class="grh-amtsblatt__pdf-name">Anzeigenpreise</span>
-            <span class="grh-amtsblatt__pdf-sub">gültig ab 01.02.2025</span>
-          </a>
-        </div>
+        {/* Wichtige Downloads direkt oben, aus WordPress */}
+        {infos.length > 0 && (
+          <div class="grh-amtsblatt__pdfs">
+            {infos.map((d) => (
+              <a class="grh-amtsblatt__pdf" href={d.pdfUrl} target="_blank" rel="noopener">
+                <span class="grh-amtsblatt__pdf-tag">PDF</span>
+                <span class="grh-amtsblatt__pdf-name">{d.titel}</span>
+                {d.zusatz && <span class="grh-amtsblatt__pdf-sub">{d.zusatz}</span>}
+              </a>
+            ))}
+          </div>
+        )}
 
         <dl>
           <dt>Erscheinungsweise</dt>

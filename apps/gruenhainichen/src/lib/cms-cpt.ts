@@ -549,6 +549,19 @@ export async function getAmtsblaetter(): Promise<AmtsblattItem[]> {
     );
 }
 
+/** Dauerdokumente ohne Ausgabennummer im selben Inhaltstyp: Anzeigenpreise, Terminplan.
+ *  Der Klammerzusatz im Titel wird zur zweiten Zeile. */
+export async function getAmtsblattInfos(): Promise<Array<{ titel: string; zusatz?: string; pdfUrl: string }>> {
+  const data = await fetchJson<WPCPTBase>('amtsblatt_download');
+  return data.flatMap((p) => {
+    const titel = decodeEntities(p.title.rendered).trim();
+    const pdfUrl = p.vv_amtsblatt?.pdfUrl;
+    if (!pdfUrl || p.vv_amtsblatt?.ausgabeMonat != null || /\d{1,2}\s*\/\s*\d{4}/.test(titel)) return [];
+    const m = titel.match(/^(.+?)\s*\((.+)\)$/);
+    return [{ titel: m?.[1] ?? titel, zusatz: m?.[2], pdfUrl }];
+  }).sort((a, b) => b.titel.localeCompare(a.titel, 'de')); // Terminplan vor Anzeigenpreisen
+}
+
 /* ============================================================
  * Räume (vvw_room aus dem VVW-Roombooking-Plugin)
  * Nur die drei Grünhainichen-Ortsteile (Municipality-Taxonomie).
