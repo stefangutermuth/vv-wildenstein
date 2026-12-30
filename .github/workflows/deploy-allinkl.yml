@@ -174,8 +174,7 @@ jobs:
 
       - name: Astro bauen (LIVE — Inhalte aus vv-wildenstein.com, indexierbar)
         run: npm run build:boernichen
-        env:
-          # Kein PUBLIC_STAGING mehr → kein noindex; Live-Seite wird von Suchmaschinen gefunden.
+        # Kein PUBLIC_STAGING mehr → kein noindex; Live-Seite wird von Suchmaschinen gefunden.
 
       - name: Hochladen nach boernichen.de/
         uses: ./.github/actions/hochladen
